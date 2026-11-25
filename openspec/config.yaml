@@ -1,0 +1,54 @@
+# Project delta for the OpenSpec framework.
+#
+# This file is the only place for project-level customization. It is committed
+# with the repository and is not overwritten by `openspec init` or
+# `openspec update`. Exception: `openspec init --copilot-cloud` may append the
+# `githubCopilot` setting when explicitly requested.
+#
+# Keep this file short: enabled text is injected into the agent's context on
+# every artifact, apply, and archive run. Comments are not sent to the agent.
+schema: spec-driven
+
+context: |
+  Работай по процессу feedback-loop: frame → plan → build → verify → learn.
+  Артефакты цикла лежат в openspec/changes/<change>/feedback/iter-NN/,
+  накопительный реестр — feedback/ledger.md.
+  Перед шагом прочитай чартер своей роли в .agents/agents/<role>.md.
+  В каждом шаге фиксируй задачи, решения и риски; следующий шаг обязан учесть
+  ID открытых пунктов предыдущего.
+  Ничего не удаляй: меняй статус. Не ослабляй тесты, линтеры и проверки.
+  Один коммит — одна законченная функция или её часть.
+  Шаг завершён только при наличии воспроизводимого доказательства.
+  Проверку (verify) выполняет независимый агент, сессия или человек.
+
+rules:
+  proposal:
+    - Начинай с проблемы и доказательств, а не с решения.
+    - Явно перечисли non-goals, допущения, риски и затронутые capabilities.
+    - Критерии приёмки должны быть проверяемыми — «при условии X, когда Y, тогда Z».
+  specs:
+    - На каждое требование — минимум один сценарий.
+    - Сценарии должны быть тестируемыми и не содержать деталей реализации.
+  design:
+    - Для каждого значимого решения укажи альтернативы и trade-offs.
+    - Опиши миграции, откат, наблюдаемость и риски.
+  tasks:
+    - Каждая задача имеет критерий готовности и проверку.
+    - Каждая задача ссылается на требование или критерий приёмки.
+    - Завершай задачу коммитом по правилам CONTRIBUTING.md.
+
+operations:
+  apply:
+    guidance:
+      - Веди работу по feedback-loop и обновляй ledger.md после каждого шага.
+      - Перед коммитом запускай релевантные тесты и проверки.
+      - Не отключай и не ослабляй тесты, линтеры и проверки безопасности.
+  archive:
+    guidance:
+      - Требуй завершённый 40-learn.md и пройденный scripts/verify-feedback.py.
+      - Сверь фактические метрики с frame и зафиксируй вход следующего цикла.
+
+# Uncomment only when the team keeps OpenSpec skills inside this repository
+# (for example, for GitHub's hosted Copilot agent). See README.md.
+#
+# skillsScope: project
