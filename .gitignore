@@ -8,11 +8,10 @@ Thumbs.db
 __pycache__/
 *.pyc
 
-# ---------------------------------------------------------------------------
+# >>> openspec-template:template-only
 # Template-only: keep the repository delta-only.
 # `scripts/init-project.sh` removes this block in a generated project so that
 # specs and changes are versioned. Keep the markers intact.
-# >>> openspec-template:template-only
 openspec/specs/
 openspec/changes/
 # <<< openspec-template:template-only
