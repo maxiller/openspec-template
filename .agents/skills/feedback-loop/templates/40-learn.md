@@ -1,6 +1,6 @@
 ---
 step: learn
-iteration: 1
+iteration: <NN>
 change: <change>
 role: product-owner
 facilitator: <name>

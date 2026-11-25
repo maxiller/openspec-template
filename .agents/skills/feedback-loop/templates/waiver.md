@@ -2,6 +2,7 @@
 type: waiver
 change: <change>
 status: accepted
+behavior_change: false
 owner: <name>
 date: YYYY-MM-DD
 reason: <почему изменение не требует полного feedback-loop>

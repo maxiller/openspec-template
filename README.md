@@ -77,7 +77,8 @@ openspec/
 └── schemas/           ← дельта: проектные схемы (если нужны)
 scripts/
 ├── init-project.sh    ← дельта: init + снятие template-only игнора
-└── verify-feedback.py ← дельта: машинная проверка артефактов цикла
+├── verify-feedback.py ← дельта: машинная проверка артефактов цикла
+└── tests/             ← дельта: unit-тесты валидатора
 examples/
 └── feedback/          ← дельта: эталонный заполненный цикл
 docs/
@@ -207,8 +208,14 @@ openspec/changes/<change>/feedback/
 человек; автор Build не может быть верификатором.
 
 Для `trivial`-изменений (документация, опечатки без изменения поведения)
-создайте `feedback/waiver.md` с причиной, владельцем и датой. Решение
-фиксируется в ledger.
+создайте `feedback/waiver.md` с причиной, владельцем, датой и
+`behavior_change: false`. Waiver запрещён, если в изменении есть
+`specs/`. Решение фиксируется в ledger.
+
+`--all` считает отсутствие `feedback/` у активного изменения ошибкой: процесс
+обязателен. Если изменение начато коробочным `/openspec-propose`, его нужно
+перевести на `feedback-loop` или оформить waiver. Параллельные процессы не
+поддерживаются.
 
 ## Роли
 
@@ -247,12 +254,18 @@ python3 scripts/verify-feedback.py --change <change> --final
 # все изменения в проекте
 python3 scripts/verify-feedback.py --all
 
+# включая архив, для метрик
+python3 scripts/verify-feedback.py --all --include-archive
+
 # сам шаблон: эталонный пример
 python3 scripts/verify-feedback.py --path examples/feedback --final
 
 # OpenSpec
 openspec validate --all
 openspec doctor
+
+# unit-тесты валидатора
+python3 -m unittest discover -s scripts/tests -v
 ```
 
 Валидатор проверяет наличие шагов, роли, статусы, обязательные секции, ID,

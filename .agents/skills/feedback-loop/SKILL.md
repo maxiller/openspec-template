@@ -18,8 +18,8 @@ description: Ведёт пошаговый feedback-loop для изменени
 
 ## Куда писать
 
-- Основной вариант: `openspec/changes/<change>/feedback/`.
-- Если изменения ещё нет: `openspec/feedback/<slug>/`.
+- `openspec/changes/<change>/feedback/`. Feedback привязан к изменению;
+  отдельного project-level пути нет.
 
 Не перезаписывайте предыдущие итерации. При возобновлении прочитайте
 `ledger.md` и последний артефакт шага, затем продолжайте с незавершённого шага.
@@ -61,9 +61,14 @@ feedback/
 8. **Learn замыкает цикл.** Его раздел «Вход для следующего цикла» становится
    входом нового frame.
 9. **Проверка независима.** Автор Build не может быть верификатором. В
-   `30-verify.md` заполняются `verifier` и `independent: true`.
+   `20-build.md` заполняется `author`, в `30-verify.md` — `verifier` и
+   `independent: true`.
 10. **Завершение машинно проверяемо.** Перед архивом пройдите
     `python3 scripts/verify-feedback.py --change <change> --final`.
+11. **Waiver только для `trivial`.** Требуется `behavior_change: false` и
+    отсутствие изменённых `specs/` в изменении.
+12. **Критерии прослеживаются.** Каждый критерий из frame должен найтись в
+    трассировке verify после нормализации текста.
 
 ## Шаги
 

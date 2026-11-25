@@ -49,5 +49,6 @@
 ## Проверки
 
 - `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
-- `python3 scripts/verify-feedback.py --all` — в CI для активных изменений.
+- `python3 scripts/verify-feedback.py --all` — в CI; изменение без `feedback/` — ошибка.
+- `python3 -m unittest discover -s scripts/tests -v` — тесты валидатора.
 - `openspec validate --all` — обязательна.

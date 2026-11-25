@@ -36,9 +36,9 @@ next: 40-learn.md
 
 | Критерий приёмки | Проверка | Результат | Доказательство |
 | --- | --- | --- | --- |
-| Создаётся одноразовый токен | `test_request_reset_creates_token` | pass | `pytest` лог |
-| Валидный токен меняет пароль | `test_reset_password_success` | pass | `pytest` лог |
-| Истёкший или использованный токен даёт 410 | `test_reset_expired_and_used` | pass | `pytest` лог |
+| При запросе сброса для существующего email создаётся одноразовый токен. | `test_request_reset_creates_token` | pass | `pytest` лог |
+| При переходе по ссылке с валидным токеном пароль меняется. | `test_reset_password_success` | pass | `pytest` лог |
+| При истёкшем или использованном токене возвращается 410. | `test_reset_expired_and_used` | pass | `pytest` лог |
 
 ## Проверенные риски
 

@@ -1,6 +1,6 @@
 ---
 step: verify
-iteration: 1
+iteration: <NN>
 change: <change>
 role: tester
 verifier: <name>

@@ -147,6 +147,49 @@ def parse_sections(text: str) -> dict[str, list[str]]:
     return sections
 
 
+def normalize(text: str) -> str:
+    text = text.lower()
+    text = re.sub(r"[`*_\[\]()]", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip(" .,:;—-")
+
+
+def extract_criteria(path: Path) -> list[str]:
+    sections = parse_sections(path.read_text(encoding="utf-8"))
+    criteria: list[str] = []
+    for line in sections.get("Критерии приёмки", []):
+        match = re.match(r"^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+(.+?)\s*$", line)
+        if match:
+            criteria.append(match.group(1).strip())
+    return criteria
+
+
+def validate_coverage(
+    result: Result,
+    frame_path: Path,
+    verify_path: Path,
+    criteria: list[str],
+    trace_rows: list[dict[str, str]],
+) -> None:
+    if not criteria:
+        result.error(frame_path, "в frame нет критериев приёмки")
+        return
+    trace = [normalize(row.get("Критерий приёмки", "")) for row in trace_rows]
+    trace_set = {item for item in trace if item}
+    for criterion in criteria:
+        if normalize(criterion) not in trace_set:
+            result.error(
+                verify_path,
+                f"критерий не прослеживается в verify: «{criterion}»",
+            )
+    frame_set = {normalize(criterion) for criterion in criteria}
+    for row in trace_rows:
+        value = row.get("Критерий приёмки", "")
+        normalized = normalize(value)
+        if normalized and normalized not in frame_set:
+            result.warning(verify_path, f"в трассировке критерий вне frame: «{value}»")
+
+
 def table_cells(line: str) -> list[str]:
     stripped = line.strip()
     if stripped.startswith("|"):
@@ -277,6 +320,11 @@ def validate_step(
     strict = final or status == "complete"
     rows: dict[str, list[dict[str, str]]] = {}
 
+    if spec["id"] == "build" and strict:
+        author = frontmatter.get("author", "").strip()
+        if not author:
+            result.error(path, "не указан author (автор Build)")
+
     if "Учтённые входы" in sections:
         rows["inputs"] = validate_table(
             result,
@@ -337,9 +385,9 @@ def validate_step(
     if spec["id"] == "verify":
         independent = frontmatter.get("independent", "").strip().lower()
         verifier = frontmatter.get("verifier", "").strip()
-        if final and independent != "true":
-            result.error(path, "для финальной проверки требуется independent: true")
-        if final and not verifier:
+        if strict and independent != "true":
+            result.error(path, "для завершённой проверки требуется independent: true")
+        if strict and not verifier:
             result.error(path, "не указан verifier")
 
     return frontmatter, rows
@@ -390,7 +438,7 @@ def validate_ledger(result: Result, path: Path, final: bool) -> set[str]:
     return ids
 
 
-def validate_waiver(result: Result, path: Path) -> bool:
+def validate_waiver(result: Result, path: Path, change_dir: Path | None) -> bool:
     if not path.is_file():
         return False
     text = path.read_text(encoding="utf-8")
@@ -400,6 +448,12 @@ def validate_waiver(result: Result, path: Path) -> bool:
             result.error(path, f"waiver: не заполнено поле «{key}»")
     if frontmatter.get("status", "").lower() != "accepted":
         result.error(path, "waiver: status должен быть accepted")
+    if frontmatter.get("behavior_change", "").strip().lower() != "false":
+        result.error(path, "waiver: требуется behavior_change: false")
+    if change_dir is not None:
+        specs = change_dir / "specs"
+        if specs.is_dir() and any(specs.rglob("*.md")):
+            result.error(path, "waiver: нельзя применять при изменённых specs/")
     return True
 
 
@@ -414,12 +468,20 @@ def iteration_dirs(feedback: Path) -> list[tuple[int, Path]]:
     return sorted(dirs)
 
 
-def validate_feedback(result: Result, feedback: Path, final: bool) -> None:
+def validate_feedback(
+    result: Result,
+    feedback: Path,
+    final: bool,
+    change_dir: Path | None = None,
+) -> None:
     if not feedback.is_dir():
-        result.error(feedback, "каталог feedback не найден")
+        result.error(
+            feedback,
+            "каталог feedback не найден; создайте цикл или feedback/waiver.md",
+        )
         return
 
-    if validate_waiver(result, feedback / "waiver.md"):
+    if validate_waiver(result, feedback / "waiver.md", change_dir):
         result.warning(feedback, "изменение помечено waiver: шаги не проверяются")
         return
 
@@ -467,6 +529,19 @@ def validate_feedback(result: Result, feedback: Path, final: bool) -> None:
                     "верификатор совпадает с автором Build; проверка не независима",
                 )
 
+        frame = directory / "00-frame.md"
+        status_by_id = {step: status for step, status, _ in statuses}
+        if frame.is_file() and verify.is_file() and (
+            final or status_by_id.get("verify") == "complete"
+        ):
+            validate_coverage(
+                result,
+                frame,
+                verify,
+                extract_criteria(frame),
+                rows_by_step.get("verify", {}).get("trace", []),
+            )
+
     for iteration, statuses in statuses_by_iteration.items():
         seen_incomplete = False
         for step, status, path in statuses:
@@ -490,21 +565,38 @@ def validate_feedback(result: Result, feedback: Path, final: bool) -> None:
         result.error(feedback / "ledger.md", f"ID {item} есть в ledger, но отсутствует в шагах")
 
 
-def resolve_feedback(args: argparse.Namespace) -> list[Path]:
+def archived_feedback_dirs(changes: Path) -> list[tuple[Path, Path]]:
+    archive = changes / "archive"
+    if not archive.is_dir():
+        return []
+    return [
+        (feedback, feedback.parent)
+        for feedback in sorted(archive.rglob("feedback"))
+        if feedback.is_dir()
+    ]
+
+
+def resolve_feedback(args: argparse.Namespace) -> list[tuple[Path, Path | None]]:
     if args.path:
-        return [Path(args.path)]
+        path = Path(args.path)
+        change_dir = path.parent if path.name == "feedback" else None
+        return [(path, change_dir)]
     root = Path(args.root)
     changes = root / "openspec" / "changes"
     if args.change:
-        return [changes / args.change / "feedback"]
+        change_dir = changes / args.change
+        return [(change_dir / "feedback", change_dir)]
     if args.all:
-        if not changes.is_dir():
-            return []
-        return [
-            child / "feedback"
-            for child in sorted(changes.iterdir())
-            if child.is_dir() and child.name != "archive"
-        ]
+        targets: list[tuple[Path, Path | None]] = []
+        if changes.is_dir():
+            targets.extend(
+                (child / "feedback", child)
+                for child in sorted(changes.iterdir())
+                if child.is_dir() and child.name != "archive"
+            )
+        if args.include_archive:
+            targets.extend(archived_feedback_dirs(changes))
+        return targets
     raise SystemExit("укажите --change, --all или --path")
 
 
@@ -516,17 +608,22 @@ def main() -> int:
     target.add_argument("--path", help="путь к каталогу feedback")
     parser.add_argument("--root", default=".", help="корень проекта")
     parser.add_argument("--final", action="store_true", help="финальная проверка перед архивом")
+    parser.add_argument(
+        "--include-archive",
+        action="store_true",
+        help="с --all также проверять архивные изменения",
+    )
     args = parser.parse_args()
 
-    feedback_dirs = resolve_feedback(args)
-    if not feedback_dirs:
-        print("No active changes with feedback found.")
+    targets = resolve_feedback(args)
+    if not targets:
+        print("No changes with feedback found.")
         return 0
 
     result = Result()
-    for feedback in feedback_dirs:
+    for feedback, change_dir in targets:
         print(f"Checking {feedback}")
-        validate_feedback(result, feedback, args.final)
+        validate_feedback(result, feedback, args.final, change_dir)
 
     for warning in result.warnings:
         print(f"warning: {warning}")

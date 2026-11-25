@@ -1,6 +1,6 @@
 ---
 step: plan
-iteration: 1
+iteration: <NN>
 change: <change>
 role: developer
 author: <name>

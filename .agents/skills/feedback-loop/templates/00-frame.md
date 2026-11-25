@@ -1,6 +1,6 @@
 ---
 step: frame
-iteration: 1
+iteration: <NN>
 change: <change>
 role: product-owner
 author: <name>
