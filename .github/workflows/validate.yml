@@ -1,0 +1,63 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "feat/**"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.20.0"
+
+      - name: Install OpenSpec
+        run: npm install -g @fission-ai/openspec@2.1.1
+
+      - name: Validate project schemas
+        run: |
+          if [ -d openspec/schemas ]; then
+            for dir in openspec/schemas/*/; do
+              [ -d "$dir" ] || continue
+              name="$(basename "$dir")"
+              openspec schema validate "$name"
+            done
+          fi
+
+      - name: Validate OpenSpec items
+        run: openspec validate --all
+
+      - name: Validate feedback example
+        run: python3 scripts/verify-feedback.py --path examples/feedback --final
+
+      - name: Validate active feedback
+        run: python3 scripts/verify-feedback.py --all
+
+      - name: Simulate init
+        run: |
+          openspec init --tools none --no-animation
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::init produced unignored changes"
+            exit 1
+          fi
+
+      - name: Test bootstrap script
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/template"
+          cd "$tmp/template"
+          rm -rf .git
+          ./scripts/init-project.sh --tools none --no-animation
+          if grep -q '^openspec/changes/$' .gitignore; then
+            echo "::error::template-only ignore block was not removed"
+            exit 1
+          fi
+          test -d openspec/specs
+          test -d openspec/changes
