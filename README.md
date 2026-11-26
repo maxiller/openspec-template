@@ -63,6 +63,9 @@ openspec init --scope project --tools github-copilot
 ```
 AGENTS.md              ← дельта: единый процесс, роли, коммиты, проверки
 CONTRIBUTING.md        ← дельта: атомарные коммиты и чек-лист
+Makefile               ← дельта: `make check` — все проверки одной командой
+VERSION                ← дельта: текущая версия шаблона
+CHANGELOG.md           ← дельта: история изменений и semver
 .agents/
 ├── agents/            ← дельта: чартеры ролей
 │   ├── product-owner.md
@@ -78,7 +81,8 @@ openspec/
 scripts/
 ├── init-project.sh    ← дельта: init + снятие template-only игнора
 ├── verify-feedback.py ← дельта: машинная проверка артефактов цикла
-└── tests/             ← дельта: unit-тесты валидатора
+├── feedback-report.py ← дельта: отчёт по метрикам цикла
+└── tests/             ← дельта: unit-тесты валидатора и отчёта
 examples/
 └── feedback/          ← дельта: эталонный заполненный цикл
 docs/
@@ -208,9 +212,11 @@ openspec/changes/<change>/feedback/
 человек; автор Build не может быть верификатором.
 
 Для `trivial`-изменений (документация, опечатки без изменения поведения)
-создайте `feedback/waiver.md` с причиной, владельцем, датой и
-`behavior_change: false`. Waiver запрещён, если в изменении есть
-`specs/`. Решение фиксируется в ledger.
+создайте `feedback/waiver.md` с причиной, владельцем, датой,
+`behavior_change: false` и ссылкой на решение `decision: D-###`. Решение должно
+быть `accepted` в `ledger.md`, а `reason` — содержательным (без заглушек вида
+`<...>`). Waiver запрещён, если в изменении есть `specs/`, и его нельзя
+совмещать с шагами полного цикла. Решение фиксируется в ledger.
 
 `--all` считает отсутствие `feedback/` у активного изменения ошибкой: процесс
 обязателен. Если изменение начато коробочным `/openspec-propose`, его нужно
@@ -242,9 +248,12 @@ openspec/changes/<change>/feedback/
 
 ## Проверки и CI
 
-Для проверок нужен Python 3.10+.
+Для проверок нужен Python 3.9+ (проверено на 3.9.6 и 3.12).
 
 ```sh
+# все проверки репозитория одной командой
+make check
+
 # активное изменение: структура, ID, обязательные поля
 python3 scripts/verify-feedback.py --change <change>
 
@@ -257,21 +266,29 @@ python3 scripts/verify-feedback.py --all
 # включая архив, для метрик
 python3 scripts/verify-feedback.py --all --include-archive
 
+# отчёт по метрикам цикла (текст или JSON)
+python3 scripts/feedback-report.py --all --include-archive
+python3 scripts/feedback-report.py --all --json
+
 # сам шаблон: эталонный пример
 python3 scripts/verify-feedback.py --path examples/feedback --final
+python3 scripts/feedback-report.py --path examples/feedback
 
 # OpenSpec
 openspec validate --all
 openspec doctor
 
-# unit-тесты валидатора
+# unit-тесты валидатора и отчёта
 python3 -m unittest discover -s scripts/tests -v
 ```
 
 Валидатор проверяет наличие шагов, роли, статусы, обязательные секции, ID,
-поля задач/решений/рисков, доказательства, независимость verify и трассировку.
-CI выполняет эти проверки, симуляцию `init` и `schema validate`.
-Метрики пилота описаны в `docs/feedback-metrics.md`.
+поля задач/решений/рисков, доказательства, независимость verify, трассировку
+и строгость waiver. Отчёт `feedback-report.py` переводит те же проверки в
+метрики: полнота, трассировка, воспроизводимость доказательств,
+самоподтверждение, доля waiver и время до verify. CI выполняет эти проверки,
+симуляцию `init` и `schema validate`, а также прогоняет unit-тесты и отчёт на
+Python 3.9 и 3.12. Метрики пилота описаны в `docs/feedback-metrics.md`.
 
 ## Ограничения и нюансы
 
@@ -297,6 +314,24 @@ openspec update
 2. Если форк отстал — перефоркайте и перенесите различия.
 3. Прогоните `python3 scripts/verify-feedback.py --all` и
    `openspec validate --all`.
+
+## Совместимость и версии
+
+Матрица совместимости и то, что проверяется в CI:
+
+| Компонент | Минимум | Проверено |
+| --- | --- | --- |
+| OpenSpec CLI | 2.1 | 2.1.1 |
+| Python | 3.9 | 3.9, 3.12 |
+| Node.js (для `npm install -g`) | 22.20.0 | 22.20.0 |
+
+Шаблон версионируется по [SemVer](https://semver.org/lang/ru/): текущая версия
+в `VERSION`, история — в `CHANGELOG.md`. Релиз — это коммит с обновлённым
+`CHANGELOG.md` и тегом `vX.Y.Z`, совпадающим с `VERSION`. Изменения поведения
+валидатора или процесса — минимум minor; несовместимые — major.
+
+Перед релизом прогоните `make check` (Linux/macOS; на Windows используйте
+команды из раздела «Проверки и CI» напрямую).
 
 ## Как сделать репозиторий шаблоном
 

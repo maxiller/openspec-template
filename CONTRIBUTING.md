@@ -84,3 +84,4 @@ docs(openspec): describe feedback loop
   снимает этот блок в новом проекте.
 - Перед архивом изменения: `python3 scripts/verify-feedback.py --change <change> --final`.
 - В CI: `python3 scripts/verify-feedback.py --all` и `openspec validate --all`.
+- Локально перед отправкой: `make check` (тесты, эталонный цикл, отчёт, OpenSpec).

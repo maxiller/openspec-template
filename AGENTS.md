@@ -48,7 +48,9 @@
 
 ## Проверки
 
+- `make check` — все проверки одной командой (тесты, эталонный цикл, отчёт, OpenSpec).
 - `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
 - `python3 scripts/verify-feedback.py --all` — в CI; изменение без `feedback/` — ошибка.
-- `python3 -m unittest discover -s scripts/tests -v` — тесты валидатора.
+- `python3 scripts/feedback-report.py --all --include-archive` — метрики цикла (полнота, трассировка, waiver, время до verify).
+- `python3 -m unittest discover -s scripts/tests -v` — тесты валидатора и отчёта.
 - `openspec validate --all` — обязательна.
