@@ -78,6 +78,58 @@ jobs:
           ./scripts/init-project.sh --tools none --no-animation
           test "$(git config --get core.hooksPath)" = ".githooks"
 
+      - name: Test bootstrap script (project scope with skills)
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/skills"
+          cd "$tmp/skills"
+          rm -rf .git
+          git init -q
+          ./scripts/init-project.sh --scope project --tools github-copilot --no-animation
+          # After init the CLI-generated openspec-* skills must exist and be
+          # versioned (the template-only ignore block is gone).
+          test -d .agents/skills/openspec-propose
+          if git check-ignore .agents/skills/openspec-propose; then
+            echo "::error::openspec-* skills are still ignored after init"
+            exit 1
+          fi
+
+      - name: openspec update must not touch framework
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/update"
+          cd "$tmp/update"
+          rm -rf .git
+          git init -q
+          ./scripts/init-project.sh --tools none --no-animation
+          find .agents/skills/feedback-loop .agents/agents scripts .githooks \
+            AGENTS.md openspec/config.yaml -type f | sort | xargs shasum \
+            > "$tmp/before.txt"
+          openspec update
+          find .agents/skills/feedback-loop .agents/agents scripts .githooks \
+            AGENTS.md openspec/config.yaml -type f | sort | xargs shasum \
+            > "$tmp/after.txt"
+          if ! diff -u "$tmp/before.txt" "$tmp/after.txt"; then
+            echo "::error::openspec update modified framework files"
+            exit 1
+          fi
+
+      - name: Docs must not reference non-existent CLI commands
+        run: |
+          # openspec 2.1.1 has no `openspec propose` / `openspec apply` commands.
+          # Lines that explicitly discuss version 2.1.1 are allowed to quote
+          # them; generated openspec-* skills mention their own triggers.
+          bad="$(grep -rEn 'openspec (propose|apply)\b' \
+            README.md AGENTS.md CONTRIBUTING.md docs .agents scripts 2>/dev/null \
+            | grep -v '2\.1\.1' \
+            | grep -v '^\.agents/skills/openspec-' \
+            || true)"
+          if [ -n "$bad" ]; then
+            echo "::error::docs reference commands that do not exist in openspec 2.1.1:"
+            echo "$bad"
+            exit 1
+          fi
+
   python:
     runs-on: ubuntu-latest
     strategy:
