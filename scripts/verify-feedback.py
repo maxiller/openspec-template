@@ -92,6 +92,9 @@ TASK_STATUSES = {"open", "in_progress", "done", "deferred", "cancelled"}
 DECISION_STATUSES = {"proposed", "accepted", "superseded"}
 RISK_STATUSES = {"open", "mitigated", "accepted", "closed"}
 ID_RE = re.compile(r"\b([TDR])-(\d{3,})\b")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DECISION_ID_RE = re.compile(r"^D-\d{3,}$")
+WAIVER_REASON_MIN_LENGTH = 20
 
 TASKS_REQUIRED = {"ID", "Задача", "Владелец", "Статус"}
 DECISIONS_REQUIRED = {"ID", "Решение", "Обоснование", "Альтернативы", "Статус"}
@@ -403,13 +406,27 @@ def collect_ids(rows_by_step: dict[str, dict[str, list[dict[str, str]]]]) -> set
     return ids
 
 
-def validate_ledger(result: Result, path: Path, final: bool) -> set[str]:
+def is_substantive(text: str, min_length: int = WAIVER_REASON_MIN_LENGTH) -> bool:
+    value = text.strip()
+    if len(value) < min_length:
+        return False
+    if "<" in value or ">" in value:
+        return False
+    if value.lower() in {"todo", "tbd", "n/a", "na", "-", "—"}:
+        return False
+    return True
+
+
+def validate_ledger(
+    result: Result, path: Path, final: bool
+) -> tuple[set[str], dict[str, str]]:
     if not path.is_file():
         result.error(path, "ledger.md не найден")
-        return set()
+        return set(), {}
     text = path.read_text(encoding="utf-8")
     sections = parse_sections(text)
     ids: set[str] = set()
+    decisions: dict[str, str] = {}
     for section, required in LEDGER_REQUIRED.items():
         if section not in sections:
             result.error(path, f"нет секции «{section}»")
@@ -435,7 +452,9 @@ def validate_ledger(result: Result, path: Path, final: bool) -> set[str]:
                     path,
                     f"секция «{section}», строка {number}: недопустимый статус «{status}»",
                 )
-    return ids
+            if section == "Решения":
+                decisions[item_id] = status
+    return ids, decisions
 
 
 def validate_waiver(result: Result, path: Path, change_dir: Path | None) -> bool:
@@ -443,9 +462,20 @@ def validate_waiver(result: Result, path: Path, change_dir: Path | None) -> bool
         return False
     text = path.read_text(encoding="utf-8")
     frontmatter = parse_frontmatter(text)
-    for key in ("owner", "date", "reason"):
+    for key in ("owner", "date", "reason", "decision"):
         if not frontmatter.get(key):
             result.error(path, f"waiver: не заполнено поле «{key}»")
+    date = frontmatter.get("date", "").strip()
+    if date and not DATE_RE.match(date):
+        result.error(path, "waiver: date должен быть в формате YYYY-MM-DD")
+    if not is_substantive(frontmatter.get("reason", "")):
+        result.error(
+            path,
+            "waiver: reason должен быть содержательным (без заглушек вида <...>)",
+        )
+    decision = frontmatter.get("decision", "").strip()
+    if decision and not DECISION_ID_RE.match(decision):
+        result.error(path, "waiver: decision должен ссылаться на решение вида D-###")
     if frontmatter.get("status", "").lower() != "accepted":
         result.error(path, "waiver: status должен быть accepted")
     if frontmatter.get("behavior_change", "").strip().lower() != "false":
@@ -468,6 +498,33 @@ def iteration_dirs(feedback: Path) -> list[tuple[int, Path]]:
     return sorted(dirs)
 
 
+def _validate_waiver_ledger(result: Result, feedback: Path, final: bool) -> None:
+    waiver_path = feedback / "waiver.md"
+    frontmatter = parse_frontmatter(waiver_path.read_text(encoding="utf-8"))
+    _, decisions = validate_ledger(result, feedback / "ledger.md", final)
+    decision = frontmatter.get("decision", "").strip()
+    if decision and DECISION_ID_RE.match(decision):
+        if decision not in decisions:
+            result.error(
+                waiver_path,
+                f"waiver: решение {decision} отсутствует в ledger.md",
+            )
+        elif decisions[decision] != "accepted":
+            result.error(
+                waiver_path,
+                f"waiver: решение {decision} должно быть accepted в ledger.md",
+            )
+    if any(
+        any((directory / spec["file"]).is_file() for spec in STEP_SPECS)
+        for _, directory in iteration_dirs(feedback)
+    ):
+        result.error(
+            waiver_path,
+            "waiver нельзя совмещать с шагами полного цикла"
+            " — уберите waiver или артефакты шагов",
+        )
+
+
 def validate_feedback(
     result: Result,
     feedback: Path,
@@ -482,10 +539,11 @@ def validate_feedback(
         return
 
     if validate_waiver(result, feedback / "waiver.md", change_dir):
+        _validate_waiver_ledger(result, feedback, final)
         result.warning(feedback, "изменение помечено waiver: шаги не проверяются")
         return
 
-    ledger_ids = validate_ledger(result, feedback / "ledger.md", final)
+    ledger_ids, _ = validate_ledger(result, feedback / "ledger.md", final)
     iterations = iteration_dirs(feedback)
     if not iterations:
         flat = [feedback / spec["file"] for spec in STEP_SPECS if (feedback / spec["file"]).is_file()]
