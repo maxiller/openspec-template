@@ -58,4 +58,4 @@ operations:
 # Uncomment only when the team keeps OpenSpec skills inside this repository
 # (for example, for GitHub's hosted Copilot agent). See README.md.
 #
-skillsScope: project
+# skillsScope: project
