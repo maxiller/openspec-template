@@ -45,7 +45,7 @@ class InitProjectTests(unittest.TestCase):
             config.write_text(
                 "schema: spec-driven\n\n# skillsScope: project\n", encoding="utf-8"
             )
-            self.assertTrue(init_project.activate_skills_scope(config))
+            self.assertEqual(init_project.activate_skills_scope(config), "activated")
             text = config.read_text(encoding="utf-8")
             self.assertIn("skillsScope: project", text)
             self.assertNotIn("# skillsScope", text)
@@ -54,10 +54,64 @@ class InitProjectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.yaml"
             config.write_text("skillsScope: project\n", encoding="utf-8")
-            self.assertFalse(init_project.activate_skills_scope(config))
+            self.assertEqual(init_project.activate_skills_scope(config), "already")
             self.assertEqual(
                 config.read_text(encoding="utf-8"), "skillsScope: project\n"
             )
+
+    def test_activate_skills_scope_second_call_keeps_file_unchanged(self) -> None:
+        # AC-7: a second run returns "already" without rewriting the file.
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.yaml"
+            config.write_text(
+                "schema: spec-driven\n\n# skillsScope: project\n", encoding="utf-8"
+            )
+            self.assertEqual(init_project.activate_skills_scope(config), "activated")
+            before = config.read_text(encoding="utf-8")
+            self.assertEqual(init_project.activate_skills_scope(config), "already")
+            self.assertEqual(config.read_text(encoding="utf-8"), before)
+
+    def test_activate_skills_scope_rejects_other_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.yaml"
+            config.write_text("skillsScope: global\n", encoding="utf-8")
+            self.assertIsNone(init_project.activate_skills_scope(config))
+            self.assertEqual(
+                config.read_text(encoding="utf-8"), "skillsScope: global\n"
+            )
+
+    def test_activate_skills_scope_without_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(
+                init_project.activate_skills_scope(Path(tmp) / "config.yaml")
+            )
+
+    def test_parse_cli_version_real_output(self) -> None:
+        # AC-6: parses the actual ``openspec --version`` output format.
+        self.assertEqual(
+            init_project.parse_cli_version("2.1.1\n"),
+            (2, 1, 1),
+        )
+        self.assertEqual(init_project.parse_cli_version("openspec/2.1.1 linux"), (2, 1, 1))
+        self.assertIsNone(init_project.parse_cli_version("unknown"))
+
+    def test_meets_minimum_matrix(self) -> None:
+        minimum = init_project.MIN_OPENSPEC_VERSION
+        self.assertEqual(minimum, (2, 1, 0))
+        self.assertFalse(init_project.meets_minimum((2, 0, 9), minimum))
+        self.assertTrue(init_project.meets_minimum((2, 1, 0), minimum))
+        self.assertTrue(init_project.meets_minimum((2, 1, 1), minimum))
+        self.assertTrue(init_project.meets_minimum((3, 0, 0), minimum))
+
+    def test_version_error_message_names_both_versions(self) -> None:
+        # AC-6: the refusal message carries the actual and the required version.
+        minimum = init_project.MIN_OPENSPEC_VERSION
+        message = (
+            f"openspec CLI {init_project.format_version((2, 0, 9))} is older than "
+            f"the required minimum {init_project.format_version(minimum)}"
+        )
+        self.assertIn("2.0.9", message)
+        self.assertIn("2.1.0", message)
 
     def test_inside_worktree_handles_plain_directory(self) -> None:
         git = init_project.find_git()

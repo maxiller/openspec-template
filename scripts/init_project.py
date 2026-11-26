@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,7 +46,31 @@ MARKER_START = "# >>> openspec-template:template-only"
 MARKER_END = "# <<< openspec-template:template-only"
 IGNORE_LINES = ("openspec/specs/", "openspec/changes/")
 SKILLS_SCOPE_COMMENT = "# skillsScope: project"
+ACTIVE_SKILLS_SCOPE_RE = re.compile(r"^\s*skillsScope:\s*project\s*$", re.MULTILINE)
+ANY_SKILLS_SCOPE_RE = re.compile(r"^\s*skillsScope:", re.MULTILINE)
 HOOKS_PATH = ".githooks"
+# Minimum CLI version the template is tested against; raise deliberately.
+MIN_OPENSPEC_VERSION = (2, 1, 0)
+VERSION_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def parse_cli_version(output: str) -> tuple[int, ...] | None:
+    """Extract a ``(major, minor, patch)`` tuple from ``openspec --version`` output."""
+    match = VERSION_RE.search(output)
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+
+def meets_minimum(
+    version: tuple[int, ...], minimum: tuple[int, ...] = MIN_OPENSPEC_VERSION
+) -> bool:
+    """True when ``version`` is at least ``minimum``."""
+    return tuple(version) >= tuple(minimum)
+
+
+def format_version(version: tuple[int, ...]) -> str:
+    return ".".join(str(part) for part in version)
 
 
 def strip_template_block(text: str) -> str:
@@ -73,19 +98,27 @@ def write_atomic(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
-def activate_skills_scope(config: Path) -> bool:
-    """Turn the commented ``skillsScope: project`` into an active setting."""
+def activate_skills_scope(config: Path) -> str | None:
+    """Turn the commented ``skillsScope: project`` into an active setting.
+
+    Three-state result: ``"already"`` when the setting is active (nothing is
+    written), ``"activated"`` when this call activated it, ``None`` when the
+    config cannot be activated (no file, or ``skillsScope`` set to another
+    value — those need a human decision, not a silent overwrite).
+    """
     if not config.is_file():
-        return False
+        return None
     text = config.read_text(encoding="utf-8")
-    if "skillsScope:" in text and SKILLS_SCOPE_COMMENT not in text:
-        return False
+    if ACTIVE_SKILLS_SCOPE_RE.search(text):
+        return "already"
+    if ANY_SKILLS_SCOPE_RE.search(text) and SKILLS_SCOPE_COMMENT not in text:
+        return None
     if SKILLS_SCOPE_COMMENT in text:
         updated = text.replace(SKILLS_SCOPE_COMMENT, "skillsScope: project", 1)
     else:
         updated = text.rstrip("\n") + "\n\nskillsScope: project\n"
     write_atomic(config, updated)
-    return True
+    return "activated"
 
 
 def find_git() -> str | None:
@@ -218,8 +251,30 @@ def main(argv: list[str] | None = None) -> int:
     openspec = find_openspec()
     if openspec is None:
         print(
-            "error: openspec CLI not found. Install it first: "
-            "https://openspec.dev/docs/installation",
+            f"error: openspec CLI not found (required {format_version(MIN_OPENSPEC_VERSION)} "
+            "+). Install it first: https://openspec.dev/docs/installation",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Refuse a CLI that is too old before `openspec init` has any side
+    # effects. An unparsable version string is only a warning: the output
+    # format may change in future releases.
+    probe = subprocess.run(
+        [openspec, "--version"], check=False, capture_output=True, text=True
+    )
+    version = parse_cli_version(probe.stdout + probe.stderr)
+    if version is None:
+        print(
+            "warning: could not parse `openspec --version` output; "
+            "version check skipped",
+            file=sys.stderr,
+        )
+    elif not meets_minimum(version):
+        print(
+            f"error: openspec CLI {format_version(version)} is older than the "
+            f"required minimum {format_version(MIN_OPENSPEC_VERSION)}; "
+            "update the CLI and re-run this script",
             file=sys.stderr,
         )
         return 1
@@ -262,8 +317,11 @@ def main(argv: list[str] | None = None) -> int:
         requested_scope = "project" if has_scope_project else "global"
     if requested_scope == "project":
         config = Path("openspec") / "config.yaml"
-        if activate_skills_scope(config):
+        scope_status = activate_skills_scope(config)
+        if scope_status == "activated":
             print("Activated skillsScope: project in openspec/config.yaml.")
+        elif scope_status == "already":
+            print("skillsScope: project already active in openspec/config.yaml.")
         else:
             print(
                 "warning: could not activate skillsScope: project "
