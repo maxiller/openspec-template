@@ -400,6 +400,32 @@ class FeedbackValidatorTests(unittest.TestCase):
         verify_feedback.validate_open_items(result, self.feedback, {"T-099": "open"}, True)
         self.assert_error(result, "открытый пункт T-099 потерян")
 
+    def test_template_consumes_resolve_from_change_root(self) -> None:
+        # AC-15: template consumes use change-root-relative paths; a filled
+        # template artifact produces no stale-path warnings.
+        template = (
+            ROOT / ".agents" / "skills" / "feedback-loop" / "templates" / "10-plan.md"
+        )
+        change_dir = self.root / "changes" / "sample"
+        iter_dir = change_dir / "feedback" / "iter-01"
+        iter_dir.mkdir(parents=True)
+        (iter_dir / "00-frame.md").write_text("frame\n", encoding="utf-8")
+        (change_dir / "feedback" / "ledger.md").write_text("ledger\n", encoding="utf-8")
+        (change_dir / "design.md").write_text("design\n", encoding="utf-8")
+        target = iter_dir / "10-plan.md"
+        text = (
+            template.read_text(encoding="utf-8")
+            .replace("iteration: <NN>", "iteration: 1")
+            .replace("<change>", "sample")
+            .replace("<NN>", "01")
+        )
+        target.write_text(text, encoding="utf-8")
+        result = verify_feedback.Result()
+        verify_feedback.validate_consumes(
+            result, target, verify_feedback.parse_frontmatter(text), change_dir
+        )
+        self.assertEqual(result.warnings, [])
+
     def test_waiver_needs_skip_specs_for_real_change(self) -> None:
         self.write_waiver()
         change_dir = self.root / "change"

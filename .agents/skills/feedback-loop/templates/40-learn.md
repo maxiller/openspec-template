@@ -1,16 +1,18 @@
 ---
 step: learn
+# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
 iteration: <NN>
 change: <change>
 role: product-owner
 facilitator: <name>
 status: draft
+# consumes: пути относительно корня изменения (openspec/changes/<change>/)
 consumes:
-  - openspec/changes/<change>/feedback/iter-<NN>/00-frame.md
-  - openspec/changes/<change>/feedback/iter-<NN>/10-plan.md
-  - openspec/changes/<change>/feedback/iter-<NN>/20-build.md
-  - openspec/changes/<change>/feedback/iter-<NN>/30-verify.md
-  - openspec/changes/<change>/feedback/ledger.md
+  - feedback/iter-<NN>/00-frame.md
+  - feedback/iter-<NN>/10-plan.md
+  - feedback/iter-<NN>/20-build.md
+  - feedback/iter-<NN>/30-verify.md
+  - feedback/ledger.md
 produces: iter-<NN>/40-learn.md
 next: iter-<NN+1>/00-frame.md
 ---

@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# Feedback-loop guard installed by `scripts/init-project.py --install-hooks`.
+# Feedback-loop guard. Installed via `git config core.hooksPath .githooks`
+# (done by scripts/init_project.py, scripts/init-project.sh or `make hooks`).
 #
 # Runs the same non-final validator as CI so a change cannot bypass the
 # feedback-loop: a proposed change may be incomplete (warning), but a change

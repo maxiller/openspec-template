@@ -1,13 +1,15 @@
 ---
 step: frame
+# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
 iteration: <NN>
 change: <change>
 role: product-owner
 author: <name>
 status: draft
+# consumes: пути относительно корня изменения (openspec/changes/<change>/)
 consumes:
-  - openspec/changes/<change>/proposal.md
-  - openspec/specs/
+  - proposal.md
+  - specs/
 produces: iter-<NN>/00-frame.md
 next: 10-plan.md
 ---

@@ -1,14 +1,16 @@
 ---
 step: plan
+# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
 iteration: <NN>
 change: <change>
 role: developer
 author: <name>
 status: draft
+# consumes: пути относительно корня изменения (openspec/changes/<change>/)
 consumes:
-  - openspec/changes/<change>/feedback/iter-<NN>/00-frame.md
-  - openspec/changes/<change>/feedback/ledger.md
-  - openspec/changes/<change>/design.md
+  - feedback/iter-<NN>/00-frame.md
+  - feedback/ledger.md
+  - design.md
 produces: iter-<NN>/10-plan.md
 next: 20-build.md
 ---

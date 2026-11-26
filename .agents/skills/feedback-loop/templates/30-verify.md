@@ -1,16 +1,18 @@
 ---
 step: verify
+# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
 iteration: <NN>
 change: <change>
 role: tester
 verifier: <name>
 independent: true
 status: draft
+# consumes: пути относительно корня изменения (openspec/changes/<change>/)
 consumes:
-  - openspec/changes/<change>/feedback/iter-<NN>/20-build.md
-  - openspec/changes/<change>/feedback/iter-<NN>/00-frame.md
-  - openspec/changes/<change>/feedback/ledger.md
-  - openspec/specs/
+  - feedback/iter-<NN>/20-build.md
+  - feedback/iter-<NN>/00-frame.md
+  - feedback/ledger.md
+  - specs/
 produces: iter-<NN>/30-verify.md
 next: 40-learn.md
 ---

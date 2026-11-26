@@ -10,6 +10,7 @@
 #   ./scripts/init-project.sh [openspec init options]
 #   ./scripts/init-project.sh --keep-ignored [openspec init options]
 #   ./scripts/init-project.sh --skills-scope project --scope project --tools github-copilot
+#   ./scripts/init-project.sh --no-hooks   # не ставить feedback-loop pre-commit hook
 #
 # On Windows call the Python entry point directly:
 #   python scripts/init_project.py
