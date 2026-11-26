@@ -20,9 +20,12 @@ Exit code 0 when there are no errors. Warnings do not fail the run.
 - ``bypassed``  — tasks.md already has completed items but there is no feedback:
   an error, because the declared process was skipped.
 
-``--gate apply`` is the pre-``openspec apply`` gate: it fails unless a completed
-``00-frame.md``, a ``ledger.md``, a substantive ``proposal.md`` and either a spec
-delta or ``skip_specs: true`` already exist.
+``--gate apply`` is the gate before implementation starts: openspec 2.1.1 has no
+``openspec apply`` command, implementation follows ``tasks.md`` manually. The gate
+fails unless a completed
+``00-frame.md``, a structurally valid ``ledger.md``, a substantive ``proposal.md``
+and either a spec delta or ``skip_specs: true`` already exist — or a valid
+trivial ``waiver.md`` exists, in which case the full cycle is not required.
 
 ``--gate frame|plan|build|verify|learn`` is a per-step gate: all previous steps
 must be complete and the named step must be ``complete``. ``--gate archive`` is
@@ -163,6 +166,37 @@ class Result:
 
     def warning(self, where: Path | str, message: str) -> None:
         self.warnings.append(f"{where}: {message}")
+
+
+def change_name_of(change_dir: Path | None) -> str | None:
+    """Name of the active change directory, or None outside ``changes/``.
+
+    Only active changes (direct children of ``openspec/changes``) are returned;
+    the reference example (``examples/feedback``) and archived cycles are
+    historical data and are not checked against their frontmatter.
+    """
+    if change_dir is None or change_dir.parent.name != "changes":
+        return None
+    return change_dir.name
+
+
+def has_independence_context(verify_text: str) -> bool:
+    """True when 30-verify.md documents a separate verification context.
+
+    Reuses the strict-step logic: the independence checkbox is ticked AND the
+    "Как обеспечена независимость:" line carries a substantive description
+    (a separate session, agent, or human verifier).
+    """
+    sections = parse_sections(verify_text)
+    independence = sections.get("Независимость проверки", [])
+    if not independence:
+        return False
+    joined = section_text(independence)
+    if re.search(r"\[[ ]\][^\n]*не участвовал", joined):
+        return False
+    match = re.search(r"Как обеспечена независимость[:：]\s*(.*)", joined)
+    evidence = match.group(1).strip() if match else ""
+    return is_substantive(evidence, min_length=5)
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:
@@ -441,18 +475,29 @@ def validate_table(
         )
     index = {name: header.index(name) for name in required if name in header}
     primary_index = header.index(primary) if primary and primary in header else None
+    id_index = header.index("ID") if "ID" in header else None
     data_rows = non_empty_rows(rows)
 
     # Split real rows from explicit "none" rows (e.g. "— | Нет задач | —").
     # The service columns (Iteration, Статус, …) must not prevent an explicit
     # "none" row from being recognized, so only the descriptive column decides.
+    # A placeholder row that still carries an ID is a half-filled template row:
+    # an error in strict mode, a warning while the artifact is a draft.
     substantive: list[list[str]] = []
     saw_placeholder = False
-    for row in data_rows:
-        if primary_index is not None:
-            if is_placeholder(row_value(row, primary_index)):
-                saw_placeholder = True
-                continue
+    for number, row in enumerate(data_rows, start=1):
+        if primary_index is not None and is_placeholder(row_value(row, primary_index)):
+            saw_placeholder = True
+            if id_index is not None and ID_RE.search(row_value(row, id_index)):
+                message = (
+                    f"секция «{section}», строка {number}: ID без описания — "
+                    "заполните колонку или уберите строку"
+                )
+                if strict:
+                    result.error(where, message)
+                else:
+                    result.warning(where, message)
+            continue
         substantive.append(row)
 
     if require_rows and strict and not substantive and not saw_placeholder:
@@ -494,6 +539,7 @@ def validate_step(
     spec: dict,
     final: bool,
     iteration: int | None,
+    change_name: str | None = None,
 ) -> tuple[dict[str, str], dict[str, list[dict[str, str]]]]:
     text = path.read_text(encoding="utf-8")
     frontmatter = parse_frontmatter(text)
@@ -514,10 +560,23 @@ def validate_step(
         fm_iteration = frontmatter.get("iteration", "").strip()
         if not fm_iteration and final:
             result.error(path, "не указана iteration")
-        if fm_iteration and fm_iteration != str(iteration):
+        # Normalize leading zeros: the directory says iter-01, the frontmatter
+        # may say "1" or "01" — both refer to iteration 1.
+        normalized_iteration = fm_iteration.lstrip("0") or "0"
+        if fm_iteration and normalized_iteration != str(iteration):
             result.error(
                 path,
                 f"iteration должна быть «{iteration}», указано «{fm_iteration}»",
+            )
+    if change_name is not None:
+        fm_change = frontmatter.get("change", "").strip()
+        if not fm_change:
+            result.error(path, f"не указан change (ожидается «{change_name}»)")
+        elif fm_change != change_name:
+            result.error(
+                path,
+                f"change «{fm_change}» не совпадает с каталогом «{change_name}» "
+                "(скопированный артефакт?)",
             )
 
     for section in spec["sections"]:
@@ -856,6 +915,7 @@ def validate_feedback(
     all_step_ids: set[str] = set()
     input_ids: set[str] = set()
     statuses_by_iteration: dict[int, list[tuple[str, str, Path]]] = {}
+    change_name = change_name_of(change_dir)
     for iteration, directory in iterations:
         statuses: list[tuple[str, str, Path]] = []
         rows_by_step: dict[str, dict[str, list[dict[str, str]]]] = {}
@@ -868,7 +928,9 @@ def validate_feedback(
                     result.warning(path, "артефакт шага ещё не создан")
                 statuses.append((spec["id"], "missing", path))
                 continue
-            frontmatter, rows = validate_step(result, path, spec, final, iteration)
+            frontmatter, rows = validate_step(
+                result, path, spec, final, iteration, change_name=change_name
+            )
             rows_by_step[spec["id"]] = rows
             status = frontmatter.get("status", "").lower()
             statuses.append((spec["id"], status, path))
@@ -897,20 +959,41 @@ def validate_feedback(
         verify = directory / "30-verify.md"
         plan = directory / "10-plan.md"
         if build.is_file() and verify.is_file():
+            verify_text = verify.read_text(encoding="utf-8")
             author = parse_frontmatter(build.read_text(encoding="utf-8")).get("author", "").strip()
-            verifier = parse_frontmatter(verify.read_text(encoding="utf-8")).get("verifier", "").strip()
+            verifier = parse_frontmatter(verify_text).get("verifier", "").strip()
+            # Matching author/verifier strings are only a lower bound: the same
+            # tool may legitimately verify its own build from a separate
+            # context, which 30-verify.md must describe substantively.
+            independence_context = has_independence_context(verify_text)
             if author and verifier and author == verifier:
-                result.error(
-                    verify,
-                    "верификатор совпадает с автором Build; проверка не независима",
-                )
+                if independence_context:
+                    result.warning(
+                        verify,
+                        "совпадение author/verifier компенсировано описанием "
+                        "отдельного контекста проверки",
+                    )
+                else:
+                    result.error(
+                        verify,
+                        "верификатор совпадает с автором Build; опишите отдельный "
+                        "контекст проверки (отдельная сессия/агент/человек)",
+                    )
             if plan.is_file():
                 plan_author = parse_frontmatter(plan.read_text(encoding="utf-8")).get("author", "").strip()
                 if plan_author and verifier and plan_author == verifier:
-                    result.error(
-                        verify,
-                        "верификатор совпадает с автором Plan; проверка не независима",
-                    )
+                    if independence_context:
+                        result.warning(
+                            verify,
+                            "совпадение plan author/verifier компенсировано описанием "
+                            "отдельного контекста проверки",
+                        )
+                    else:
+                        result.error(
+                            verify,
+                            "верификатор совпадает с автором Plan; опишите отдельный "
+                            "контекст проверки (отдельная сессия/агент/человек)",
+                        )
 
         frame = directory / "00-frame.md"
         status_by_id = {step: status for step, status, _ in statuses}
@@ -1116,11 +1199,13 @@ def resolve_feedback(args: argparse.Namespace) -> list[tuple[Path, Path | None]]
 def validate_gate_apply(
     result: Result, feedback: Path, change_dir: Path | None = None
 ) -> None:
-    """Pre-``openspec apply`` gate: a completed frame, a ledger, and valid inputs.
+    """Gate before the Build step: a completed frame, a ledger, and valid inputs.
 
-    Besides the feedback artifact, ``apply`` must be structurally valid for the
+    Openspec 2.1.1 has no ``openspec apply`` command (implementation follows
+    ``tasks.md`` manually), so this gate guards the start of implementation.
+    Besides the feedback artifact, a change must be structurally valid for the
     stock CLI: a non-trivial proposal and either a spec delta or an explicit
-    ``skip_specs: true`` marker.
+    ``skip_specs: true`` marker. A valid trivial waiver replaces the full cycle.
     """
     if not feedback.is_dir():
         result.error(
@@ -1129,8 +1214,16 @@ def validate_gate_apply(
             " (см. .agents/skills/feedback-loop) или waiver.md для trivial",
         )
         return
-    if not (feedback / "ledger.md").is_file():
-        result.error(feedback, "нет ledger.md: начните цикл с frame и реестра")
+    waiver_path = feedback / "waiver.md"
+    if waiver_path.is_file():
+        # Trivial path: the full cycle is not required; field errors are
+        # reported by validate_waiver itself (naming the missing field).
+        if validate_waiver(result, waiver_path, change_dir):
+            _validate_waiver_ledger(result, feedback, final=False)
+        return
+    # Cycle path: check the ledger structure (sections, IDs, statuses), not
+    # just the file's existence. final=False: the cycle has only just started.
+    validate_ledger(result, feedback / "ledger.md", final=False)
     iterations = iteration_dirs(feedback)
     if not iterations:
         result.error(feedback, "нет ни одной итерации iter-NN: создайте 00-frame.md")

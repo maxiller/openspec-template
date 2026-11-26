@@ -71,6 +71,13 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.assert_error(result, "не указан author")
 
     def test_self_verification_is_rejected(self) -> None:
+        # Without a described separate context, matching author/verifier is an
+        # error (the example's independence description is removed first).
+        self.replace(
+            "iter-01/30-verify.md",
+            "- Как обеспечена независимость: отдельная сессия.\n",
+            "",
+        )
         self.replace(
             "iter-01/30-verify.md",
             "verifier: Independent Tester",
@@ -78,6 +85,18 @@ class FeedbackValidatorTests(unittest.TestCase):
         )
         result = self.validate()
         self.assert_error(result, "верификатор совпадает с автором Build")
+
+    def test_self_verification_with_context_is_warning(self) -> None:
+        # The same tool verifying its own build from a separate, described
+        # context is a warning, not an error (D-008 / AC-12).
+        self.replace(
+            "iter-01/30-verify.md",
+            "verifier: Independent Tester",
+            "verifier: Developer",
+        )
+        result = self.validate()
+        self.assertEqual(result.errors, [])
+        self.assert_warning(result, "компенсировано описанием отдельного контекста")
 
     def test_missing_ledger_id_is_rejected(self) -> None:
         self.replace("ledger.md", "| T-005 | 1 |", "| T-900 | 1 |")
@@ -231,6 +250,44 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate()
         self.assert_error(result, "«Учтённые входы» не ссылается ни на один ID")
 
+    def test_apply_gate_accepts_valid_waiver_without_cycle(self) -> None:
+        # AC-1: a valid trivial waiver passes the apply gate with no
+        # 00-frame.md and no iteration directory at all.
+        self.write_waiver()
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback)
+        self.assertEqual(result.errors, [])
+
+    def test_apply_gate_waiver_names_missing_field(self) -> None:
+        # AC-2: an unfilled waiver fails the apply gate naming the field.
+        self.write_waiver(owner=None)
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback)
+        self.assert_error(result, "waiver: не заполнено поле «owner»")
+
+    def test_apply_gate_checks_ledger_structure(self) -> None:
+        # AC-11: a ledger without a required section fails the apply gate
+        # with the section named.
+        text = (self.feedback / "ledger.md").read_text(encoding="utf-8")
+        (self.feedback / "ledger.md").write_text(
+            text.split("## Риски")[0], encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback)
+        self.assert_error(result, "нет секции «Риски»")
+
+    def test_apply_gate_waiver_branch_checks_ledger_structure(self) -> None:
+        # AC-11 on the waiver branch: _validate_waiver_ledger runs the same
+        # ledger validation.
+        self.write_waiver()
+        text = (self.feedback / "ledger.md").read_text(encoding="utf-8")
+        (self.feedback / "ledger.md").write_text(
+            text.split("## Риски")[0], encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback)
+        self.assert_error(result, "нет секции «Риски»")
+
     def test_apply_gate_requires_completed_frame(self) -> None:
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback)
@@ -361,6 +418,120 @@ class FeedbackValidatorTests(unittest.TestCase):
         )
         result = self.validate(change_dir=change_dir)
         self.assertEqual(result.errors, [])
+
+    def change_fixture(self, name: str = "add-password-reset") -> Path:
+        """Copy the example cycle into an active changes/<name>/ directory."""
+        change_dir = self.root / "changes" / name
+        shutil.copytree(self.feedback, change_dir / "feedback")
+        return change_dir
+
+    def test_change_frontmatter_mismatch_is_error(self) -> None:
+        # AC-3: an artifact copied from another change must not pass.
+        change_dir = self.change_fixture()
+        frame = change_dir / "feedback" / "iter-01" / "00-frame.md"
+        frame.write_text(
+            frame.read_text(encoding="utf-8").replace(
+                "change: add-password-reset", "change: other-change"
+            ),
+            encoding="utf-8",
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", True, change_dir
+        )
+        self.assert_error(
+            result, "change «other-change» не совпадает с каталогом «add-password-reset»"
+        )
+
+    def test_change_frontmatter_match_is_clean(self) -> None:
+        # AC-3: a matching change: name produces no mismatch error.
+        change_dir = self.change_fixture()
+        result = self.validate(change_dir=change_dir)
+        self.assertEqual(result.errors, [])
+
+    def test_change_frontmatter_not_checked_without_change_context(self) -> None:
+        # AC-3: --path (no change context) skips the check entirely.
+        change_dir = self.change_fixture(name="renamed")
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", True, None
+        )
+        self.assertEqual(result.errors, [])
+
+    def test_gate_frame_does_not_require_design_or_tasks(self) -> None:
+        # AC-5 regression: draft design.md/tasks.md generated by a stock
+        # skill before the Plan step must not fail the frame gate.
+        change_dir = self.change_fixture()
+        (change_dir / "design.md").write_text(
+            "# Design: draft\n\n- [ ] Решить архитектуру\n", encoding="utf-8"
+        )
+        (change_dir / "tasks.md").write_text(
+            "- [ ] 1.1 Сделать всё\n", encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(
+            result, change_dir / "feedback", "frame", change_dir
+        )
+        self.assertEqual(result.errors, [])
+
+    def test_iteration_leading_zero_is_accepted(self) -> None:
+        # T-016: iter-01 directory with "iteration: 01" in the frontmatter.
+        self.replace("iter-01/10-plan.md", "iteration: 1", "iteration: 01")
+        result = self.validate()
+        self.assertEqual(result.errors, [])
+
+    def test_iteration_mismatch_is_still_rejected(self) -> None:
+        self.replace("iter-01/10-plan.md", "iteration: 1", "iteration: 2")
+        result = self.validate()
+        self.assert_error(result, "iteration должна быть «1»")
+
+    def test_row_with_id_and_empty_description_is_error_in_strict(self) -> None:
+        # AC-10: an ID with an empty descriptive column is an error when
+        # strict, a warning otherwise.
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Задача | Владелец | Статус |",
+            "| --- | --- | --- | --- |",
+            "| T-001 |  | developer | open |",
+        ]
+        verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Задачи",
+            lines,
+            verify_feedback.TASKS_REQUIRED,
+            True,
+            primary="Задача",
+        )
+        self.assert_error(result, "ID без описания")
+
+    def test_row_with_id_and_empty_description_is_warning_when_draft(self) -> None:
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Задача | Владелец | Статус |",
+            "| --- | --- | --- | --- |",
+            "| T-001 |  | developer | open |",
+        ]
+        verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Задачи",
+            lines,
+            verify_feedback.TASKS_REQUIRED,
+            False,
+            primary="Задача",
+        )
+        self.assert_warning(result, "ID без описания")
+
+    def test_ledger_row_with_id_and_empty_description_is_error(self) -> None:
+        # AC-10 on the ledger table.
+        self.replace(
+            "ledger.md",
+            "| R-003 | 1 | Старые сессии остаются активными |",
+            "| R-003 | 1 |  |",
+        )
+        result = self.validate()
+        self.assert_error(result, "ID без описания")
 
 
 

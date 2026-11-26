@@ -38,6 +38,9 @@ class FeedbackReportTests(unittest.TestCase):
         self.assertEqual(data["time_to_verify_days"], 0)
 
     def test_self_verification_detected(self) -> None:
+        # The report keeps counting self-verifications as a review signal even
+        # when the validator only warns (D-008): here the separate context is
+        # documented, so the validator passes but the metric stays visible.
         path = self.feedback / "iter-01" / "30-verify.md"
         path.write_text(
             path.read_text(encoding="utf-8").replace(
@@ -45,6 +48,17 @@ class FeedbackReportTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        data = feedback_report.analyze(self.feedback)
+        self.assertEqual(data["self_verifications"], 1)
+        self.assertTrue(data["validator_passed"])
+
+    def test_self_verification_without_context_fails_validator(self) -> None:
+        path = self.feedback / "iter-01" / "30-verify.md"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace(
+            "verifier: Independent Tester", "verifier: Developer"
+        ).replace("- Как обеспечена независимость: отдельная сессия.\n", "")
+        path.write_text(text, encoding="utf-8")
         data = feedback_report.analyze(self.feedback)
         self.assertEqual(data["self_verifications"], 1)
         self.assertFalse(data["validator_passed"])
