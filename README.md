@@ -345,9 +345,12 @@ openspec update
 
 | Компонент | Минимум | Проверено |
 | --- | --- | --- |
-| OpenSpec CLI | 2.1 | 2.1.1 |
+| OpenSpec CLI | 2.1.0 | 2.1.1 |
 | Python | 3.9 | 3.9, 3.12 |
 | Node.js (для `npm install -g`) | 22.20.0 | 22.20.0 |
+
+Минимум CLI проверяется при инициализации: `scripts/init_project.py` отклоняет
+устаревшую версию до запуска `openspec init`.
 
 Шаблон версионируется по [SemVer](https://semver.org/lang/ru/): текущая версия
 в `VERSION`, история — в `CHANGELOG.md`. Релиз — это коммит с обновлённым

@@ -45,7 +45,7 @@ operations:
   apply:
     guidance:
       - Перед apply пройди гейт командой python3 scripts/verify-feedback.py --change <change> --gate apply.
-      - Артефакты, сгенерированные коробочными скиллами, считаются draft: proposal/specs дорабатываются на frame, design/tasks — на plan.
+      - Артефакты, сгенерированные коробочными скиллами, считаются draft — proposal/specs дорабатываются на frame, design/tasks — на plan.
       - Веди работу по feedback-loop и обновляй ledger.md после каждого шага.
       - Перед коммитом запускай релевантные тесты и проверки.
       - Не отключай и не ослабляй тесты, линтеры и проверки безопасности.
