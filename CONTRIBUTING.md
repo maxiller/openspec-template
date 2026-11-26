@@ -84,7 +84,8 @@ docs(openspec): describe feedback loop
   снимает этот блок в новом проекте и ставит `core.hooksPath=.githooks`.
 - Перед шагом изменения: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
 - Перед архивом изменения: `python3 scripts/verify-feedback.py --change <change> --gate archive`
-  (равен `--final`).
+  (равен `--final`). Архивация после прохождения гейта — `openspec archive
+  <change> -y` (неинтерактивно).
 - Локальный `pre-commit` (`.githooks/pre-commit`) гоняет `verify-feedback.py --all`;
   установка — `make hooks` или `init-project.sh`.
 - В CI: `python3 scripts/verify-feedback.py --all` и `openspec validate --all`.

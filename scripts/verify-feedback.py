@@ -20,8 +20,7 @@ Exit code 0 when there are no errors. Warnings do not fail the run.
 - ``bypassed``  — tasks.md already has completed items but there is no feedback:
   an error, because the declared process was skipped.
 
-``--gate apply`` is the gate before implementation starts: openspec 2.1.1 has no
-``openspec apply`` command, implementation follows ``tasks.md`` manually. The gate
+``--gate apply`` is the gate before implementation starts: openspec 2.1.1 has no ``openspec apply`` command, implementation follows ``tasks.md`` and archiving is ``openspec archive <change> -y``. It
 fails unless a completed
 ``00-frame.md``, a structurally valid ``ledger.md``, a substantive ``proposal.md``
 and either a spec delta or ``skip_specs: true`` already exist — or a valid
