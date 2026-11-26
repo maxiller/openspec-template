@@ -3,7 +3,7 @@
 PYTHON ?= python3
 OPENSPEC ?= openspec
 
-.PHONY: check test example report openspec
+.PHONY: check test example report openspec hooks verify
 
 # One command to run every repository check.
 check: test example report openspec
@@ -19,6 +19,15 @@ example:
 # Print the feedback metric report for the reference cycle (baseline).
 report:
 	$(PYTHON) scripts/feedback-report.py --path examples/feedback
+
+# Validate every active change (non-final); same check as CI and pre-commit.
+verify:
+	$(PYTHON) scripts/verify-feedback.py --all
+
+# Install the feedback-loop pre-commit hook in this clone.
+hooks:
+	git config core.hooksPath .githooks
+	@echo "core.hooksPath=.githooks";
 
 # OpenSpec-native checks, skipped gracefully when the CLI is absent.
 openspec:

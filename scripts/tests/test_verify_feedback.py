@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -57,8 +58,8 @@ class FeedbackValidatorTests(unittest.TestCase):
     def test_coverage_requires_each_criterion(self) -> None:
         self.replace(
             "iter-01/30-verify.md",
-            "При запросе сброса для существующего email создаётся одноразовый токен.",
-            "Выдуманный критерий",
+            "| AC-1 | Request reset creates a one-time token",
+            "| AC-99 | Request reset creates a one-time token",
         )
         result = self.validate()
         self.assert_error(result, "критерий не прослеживается")
@@ -159,6 +160,208 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.write_waiver(remove_iterations=False)
         result = self.validate()
         self.assert_error(result, "waiver нельзя совмещать с шагами полного цикла")
+
+    def test_unchecked_gate_is_rejected(self) -> None:
+        self.replace(
+            "iter-01/20-build.md",
+            "- [x] Все задачи плана закрыты",
+            "- [ ] Все задачи плана закрыты",
+        )
+        result = self.validate()
+        self.assert_error(result, "не закрыты пункты гейта")
+
+    def test_unchecked_criteria_is_rejected_on_final(self) -> None:
+        self.replace(
+            "iter-01/00-frame.md",
+            "- [x] AC-1:",
+            "- [ ] AC-1:",
+        )
+        result = self.validate(final=True)
+        self.assert_error(result, "не все критерии приёмки отмечены")
+
+    def test_unknown_input_id_is_rejected(self) -> None:
+        self.replace(
+            "iter-01/10-plan.md",
+            "| T-001 | Критерии сброса |",
+            "| T-999 | Критерии сброса |",
+        )
+        result = self.validate()
+        self.assert_error(result, "«Учтённые входы» ссылается на T-999")
+
+    def test_verify_independence_checkbox_and_evidence(self) -> None:
+        self.replace(
+            "iter-01/30-verify.md",
+            "- [x] Верификатор не участвовал в Build этого изменения.",
+            "- [ ] Верификатор не участвовал в Build этого изменения.",
+        )
+        result = self.validate()
+        self.assert_error(result, "не отмечена независимость")
+
+    def test_missing_feedback_is_warning_when_lenient(self) -> None:
+        shutil.rmtree(self.feedback)
+        change_dir = self.root / "openspec" / "changes" / "fresh"
+        change_dir.mkdir(parents=True)
+        (change_dir / "tasks.md").write_text("- [ ] 1.1 Do it\n", encoding="utf-8")
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", False, change_dir, lenient=True
+        )
+        self.assertEqual(result.errors, [])
+        self.assert_warning(result, "feedback-loop не начат")
+
+    def test_started_change_without_feedback_is_bypass(self) -> None:
+        shutil.rmtree(self.feedback)
+        change_dir = self.root / "openspec" / "changes" / "bypassed"
+        change_dir.mkdir(parents=True)
+        (change_dir / "tasks.md").write_text("- [x] 1.1 Done\n", encoding="utf-8")
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", False, change_dir, lenient=True
+        )
+        self.assert_error(result, "процесс обойдён")
+
+    def test_completed_step_must_reference_an_input_id(self) -> None:
+        self.replace(
+            "iter-01/10-plan.md",
+            "| T-001 | Критерии сброса | Перенесены в план проверки |\n"
+            "| D-001 | TTL 15 минут | Реализуется в T-002 |\n"
+            "| R-001 | Перебор токенов | Добавлен rate limit в T-003 |",
+            "| — | Нет входов | — |",
+        )
+        result = self.validate()
+        self.assert_error(result, "«Учтённые входы» не ссылается ни на один ID")
+
+    def test_apply_gate_requires_completed_frame(self) -> None:
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback)
+        self.assertEqual(result.errors, [])
+
+        self.replace("iter-01/00-frame.md", "status: complete", "status: draft")
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback)
+        self.assert_error(result, "frame не complete")
+
+    def test_apply_gate_rejects_missing_feedback(self) -> None:
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.root / "nope" / "feedback")
+        self.assert_error(result, "feedback-loop не начат")
+
+    def test_apply_gate_requires_delta_or_skip_specs(self) -> None:
+        change_dir = self.root / "change"
+        change_dir.mkdir()
+        (change_dir / "proposal.md").write_text(
+            "Проблема: пользователи не могут сбросить пароль.", encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
+        self.assert_error(result, "specs/ с дельтой или `skip_specs: true`")
+
+        (change_dir / ".openspec.yaml").write_text(
+            "schema: spec-driven\nskip_specs: true\n", encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
+        self.assertEqual(result.errors, [])
+
+    def test_gate_step_requires_completed_step(self) -> None:
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(result, self.feedback, "build", None)
+        self.assertEqual(result.errors, [])
+
+        self.replace("iter-01/20-build.md", "status: complete", "status: draft")
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(result, self.feedback, "build", None)
+        self.assert_error(result, "гейт build: шаг не complete")
+
+    def test_gate_archive_matches_final(self) -> None:
+        # Break a final-only invariant: lose one acceptance criterion.
+        self.replace(
+            "iter-01/30-verify.md",
+            "| AC-1 | Request reset creates a one-time token",
+            "| AC-99 | Request reset creates a one-time token",
+        )
+        base = [sys.executable, str(MODULE_PATH), "--path", str(self.feedback)]
+        final = subprocess.run(base + ["--final"], capture_output=True, text=True)
+        archive = subprocess.run(
+            base + ["--gate", "archive"], capture_output=True, text=True
+        )
+        self.assertNotEqual(final.returncode, 0)
+        self.assertEqual(archive.returncode, final.returncode)
+
+    def test_placeholder_none_row_is_allowed(self) -> None:
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Задача | Владелец | Статус |",
+            "| --- | --- | --- | --- |",
+            "| — | Нет задач | — | — |",
+        ]
+        rows = verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Задачи",
+            lines,
+            verify_feedback.TASKS_REQUIRED,
+            True,
+            primary="Задача",
+        )
+        self.assertEqual(rows, [])
+        self.assertEqual(result.errors, [])
+
+    def test_empty_table_without_none_row_is_error(self) -> None:
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Задача | Владелец | Статус |",
+            "| --- | --- | --- | --- |",
+        ]
+        verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Задачи",
+            lines,
+            verify_feedback.TASKS_REQUIRED,
+            True,
+            primary="Задача",
+        )
+        self.assert_error(result, "таблица пуста")
+
+    def test_build_evidence_must_be_substantive(self) -> None:
+        self.replace(
+            "iter-01/20-build.md",
+            "`pytest tests/auth/test_reset.py` — 6 passed",
+            "OK",
+        )
+        result = self.validate()
+        self.assert_error(result, "без содержательного доказательства")
+
+    def test_build_commit_must_be_a_reference(self) -> None:
+        self.replace("iter-01/20-build.md", "`a1b2c3d`", "sdelano")
+        result = self.validate()
+        self.assert_error(result, "должен быть SHA или ссылкой")
+
+    def test_open_item_must_be_carried_into_learn(self) -> None:
+        result = verify_feedback.Result()
+        verify_feedback.validate_open_items(result, self.feedback, {"T-099": "open"}, True)
+        self.assert_error(result, "открытый пункт T-099 потерян")
+
+    def test_waiver_needs_skip_specs_for_real_change(self) -> None:
+        self.write_waiver()
+        change_dir = self.root / "change"
+        change_dir.mkdir()
+        (change_dir / "proposal.md").write_text(
+            "Проблема: исправить опечатку в README.", encoding="utf-8"
+        )
+        (change_dir / ".openspec.yaml").write_text(
+            "schema: spec-driven\n", encoding="utf-8"
+        )
+        result = self.validate(change_dir=change_dir)
+        self.assert_error(result, "skip_specs: true")
+
+        (change_dir / ".openspec.yaml").write_text(
+            "schema: spec-driven\nskip_specs: true\n", encoding="utf-8"
+        )
+        result = self.validate(change_dir=change_dir)
+        self.assertEqual(result.errors, [])
+
 
 
 if __name__ == "__main__":

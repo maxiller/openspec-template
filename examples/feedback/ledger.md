@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | T-001 | 1 | Согласовать критерии сброса пароля | Product Owner | done | frame | Критерии проверяемы | Согласовано на ревью |  |
 | T-002 | 1 | Реализовать выдачу reset-токена | Developer | done | build | Токен одноразовый, TTL 15 минут | `pytest tests/auth/test_reset.py` | `a1b2c3d` |
-| T-003 | 1 | Добавить endpoint сброса | Developer | done | build | 204 при успехе, 410 при истёкшем токене | `pytest tests/api/test_reset.py` | `e4f5g6h` |
+| T-003 | 1 | Добавить endpoint сброса | Developer | done | build | 204 при успехе, 410 при истёкшем токене | `pytest tests/api/test_reset.py` | `f6a7b8c` |
 | T-004 | 1 | Проверить сценарии сброса | Tester | done | verify | Все критерии приёмки прослежены | Отчёт в `30-verify.md` |  |
 | T-005 | 1 | Добавить метрику неуспешных сбросов | Developer | open | learn | Метрика в дашборде |  |  |
 

@@ -50,7 +50,7 @@ def discover_feedback(args: argparse.Namespace) -> list[Path]:
             archive = changes / "archive"
             if archive.is_dir():
                 targets.extend(sorted(archive.rglob("feedback")))
-    return [target for target in targets if target.is_dir()]
+    return targets
 
 
 def step_status(path: Path) -> str:
@@ -109,19 +109,29 @@ def build_evidence(build: Path) -> tuple[int, int]:
 
 def traceability(frame: Path, verify: Path) -> tuple[int, int]:
     """Return (acceptance criteria, criteria traced in verify)."""
-    criteria = vf.extract_criteria(frame)
+    criteria = vf.extract_criteria_entries(frame)
     sections = vf.parse_sections(verify.read_text(encoding="utf-8"))
     parsed = vf.parse_table(sections.get("Трассировка критериев", []))
-    traced: set[str] = set()
+    trace_ids: set[str] = set()
+    traced_text: set[str] = set()
     if parsed is not None:
         header, rows = parsed
         if "Критерий приёмки" in header:
             index = header.index("Критерий приёмки")
             for row in vf.non_empty_rows(rows):
-                value = vf.normalize(vf.row_value(row, index))
-                if value:
-                    traced.add(value)
-    traced_count = sum(1 for criterion in criteria if vf.normalize(criterion) in traced)
+                value = vf.row_value(row, index)
+                ac = vf.AC_ID_RE.fullmatch(value.strip())
+                if ac:
+                    trace_ids.add(ac.group(1).upper())
+                    continue
+                normalized = vf.normalize(value)
+                if normalized:
+                    traced_text.add(normalized)
+    traced_count = sum(
+        1
+        for ac_id, text in criteria
+        if (ac_id and ac_id in trace_ids) or vf.normalize(text) in traced_text
+    )
     return len(criteria), traced_count
 
 
@@ -154,9 +164,34 @@ def time_to_verify_days(feedback: Path) -> int | None:
 
 
 def analyze(feedback: Path) -> dict:
-    result = vf.Result()
     change_dir = feedback.parent if feedback.name == "feedback" else None
-    vf.validate_feedback(result, feedback, True, change_dir)
+    if not feedback.is_dir():
+        checked = vf.change_checked_tasks(change_dir)
+        return {
+            "name": feedback.parent.name if feedback.name == "feedback" else str(feedback),
+            "path": str(feedback),
+            "mode": "bypassed" if checked else "not-started",
+            "validator_passed": not checked,
+            "ready_to_archive": False,
+            "errors": 1 if checked else 0,
+            "warnings": 0 if checked else 1,
+            "iterations": 0,
+            "steps_total": 0,
+            "steps_complete": 0,
+            "self_verifications": 0,
+            "criteria_total": 0,
+            "criteria_traced": 0,
+            "evidence_done": 0,
+            "evidence_reproducible": 0,
+            "tasks_open": 0,
+            "risks_open": 0,
+            "time_to_verify_days": None,
+        }
+
+    result = vf.Result()
+    vf.validate_feedback(result, feedback, False, change_dir)
+    archive_result = vf.Result()
+    vf.validate_feedback(archive_result, feedback, True, change_dir)
 
     waiver = (feedback / "waiver.md").is_file()
     iterations = vf.iteration_dirs(feedback)
@@ -199,6 +234,7 @@ def analyze(feedback: Path) -> dict:
         "path": str(feedback),
         "mode": "waiver" if waiver else "cycle",
         "validator_passed": not result.errors,
+        "ready_to_archive": not archive_result.errors,
         "errors": len(result.errors),
         "warnings": len(result.warnings),
         "iterations": len(iterations),
@@ -223,6 +259,8 @@ def summarize(changes: list[dict]) -> dict:
     total = len(changes)
     waivers = sum(1 for change in changes if change["mode"] == "waiver")
     passed = sum(1 for change in changes if change["validator_passed"])
+    ready = sum(1 for change in changes if change.get("ready_to_archive"))
+    not_started = sum(1 for change in changes if change["mode"] in {"not-started", "bypassed"})
     self_checks = sum(change["self_verifications"] for change in changes)
     criteria_total = sum(change["criteria_total"] for change in changes)
     criteria_traced = sum(change["criteria_traced"] for change in changes)
@@ -232,6 +270,8 @@ def summarize(changes: list[dict]) -> dict:
     return {
         "changes": total,
         "waivers": waivers,
+        "not_started": not_started,
+        "ready_to_archive": ready,
         "waiver_rate": rate(waivers, total),
         "validator_pass_rate": rate(passed, total),
         "self_verifications": self_checks,
@@ -269,6 +309,8 @@ def print_human(changes: list[dict], summary: dict) -> None:
     print()
     print("Summary:")
     print(f"  changes:                {summary['changes']}")
+    print(f"  not started / bypassed: {summary.get('not_started', 0)}")
+    print(f"  ready to archive:       {summary.get('ready_to_archive', 0)}")
     print(f"  waiver rate:            {format_percent(summary['waiver_rate'])} ({summary['waivers']})")
     print(f"  validator pass rate:    {format_percent(summary['validator_pass_rate'])}")
     print(f"  criteria traceability:  {format_percent(summary['traceability_rate'])}")

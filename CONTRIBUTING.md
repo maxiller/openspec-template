@@ -81,7 +81,11 @@ docs(openspec): describe feedback loop
 - Разработка шаблона ведётся в ветке `feat/template-delta`, не в `main`.
 - В `main` остаётся один коммит; мерж — только после завершения разработки.
 - `specs/` и `changes/` игнорируются только в шаблоне; `scripts/init-project.sh`
-  снимает этот блок в новом проекте.
-- Перед архивом изменения: `python3 scripts/verify-feedback.py --change <change> --final`.
+  снимает этот блок в новом проекте и ставит `core.hooksPath=.githooks`.
+- Перед шагом изменения: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
+- Перед архивом изменения: `python3 scripts/verify-feedback.py --change <change> --gate archive`
+  (равен `--final`).
+- Локальный `pre-commit` (`.githooks/pre-commit`) гоняет `verify-feedback.py --all`;
+  установка — `make hooks` или `init-project.sh`.
 - В CI: `python3 scripts/verify-feedback.py --all` и `openspec validate --all`.
 - Локально перед отправкой: `make check` (тесты, эталонный цикл, отчёт, OpenSpec).

@@ -1,0 +1,33 @@
+#!/usr/bin/env sh
+# Feedback-loop guard installed by `scripts/init-project.py --install-hooks`.
+#
+# Runs the same non-final validator as CI so a change cannot bypass the
+# feedback-loop: a proposed change may be incomplete (warning), but a change
+# with completed tasks and no feedback/ is an error.
+#
+# Escape hatch for a genuinely trivial documentation commit:
+#   SKIP_FEEDBACK_HOOK=1 git commit ...
+# Prefer a `feedback/waiver.md` instead; the escape hatch is audited in the
+# ledger and should be rare.
+set -eu
+
+if [ "${SKIP_FEEDBACK_HOOK:-0}" = "1" ]; then
+  echo "pre-commit: SKIP_FEEDBACK_HOOK=1, skipping feedback-loop check" >&2
+  exit 0
+fi
+
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$root"
+
+python_bin="${PYTHON:-python3}"
+if ! command -v "$python_bin" >/dev/null 2>&1; then
+  echo "pre-commit: python3 not found; skipping feedback-loop check" >&2
+  exit 0
+fi
+
+if [ ! -f scripts/verify-feedback.py ]; then
+  echo "pre-commit: scripts/verify-feedback.py missing; skipping check" >&2
+  exit 0
+fi
+
+exec "$python_bin" scripts/verify-feedback.py --all

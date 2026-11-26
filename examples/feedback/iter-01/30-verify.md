@@ -34,11 +34,14 @@ next: 40-learn.md
 
 ## Трассировка критериев
 
-| Критерий приёмки | Проверка | Результат | Доказательство |
-| --- | --- | --- | --- |
-| При запросе сброса для существующего email создаётся одноразовый токен. | `test_request_reset_creates_token` | pass | `pytest` лог |
-| При переходе по ссылке с валидным токеном пароль меняется. | `test_reset_password_success` | pass | `pytest` лог |
-| При истёкшем или использованном токене возвращается 410. | `test_reset_expired_and_used` | pass | `pytest` лог |
+«Сценарий спеки» — заголовок `Scenario:` из `openspec/specs/`. «Критерий приёмки»
+может содержать стабильный ID (`AC-1`) или текст критерия.
+
+| Критерий приёмки | Сценарий спеки | Проверка | Результат | Доказательство |
+| --- | --- | --- | --- | --- |
+| AC-1 | Request reset creates a one-time token | `test_request_reset_creates_token` | pass | `pytest` лог |
+| AC-2 | Valid reset link changes the password | `test_reset_password_success` | pass | `pytest` лог |
+| AC-3 | Expired or used token returns 410 | `test_reset_expired_and_used` | pass | `pytest` лог |
 
 ## Проверенные риски
 

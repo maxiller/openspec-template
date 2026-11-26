@@ -57,13 +57,26 @@ jobs:
           cp -R . "$tmp/template"
           cd "$tmp/template"
           rm -rf .git
+          git init -q
           ./scripts/init-project.sh --tools none --no-animation
-          if grep -q '^openspec/changes/$' .gitignore; then
+          if grep -q 'openspec-template:template-only' .gitignore; then
             echo "::error::template-only ignore block was not removed"
             exit 1
           fi
           test -d openspec/specs
           test -d openspec/changes
+          if git check-ignore openspec/specs openspec/changes | grep -q .; then
+            echo "::error::specs/changes are still ignored after init"
+            exit 1
+          fi
+          if [ "$(git config --get core.hooksPath)" != ".githooks" ]; then
+            echo "::error::pre-commit hook was not installed (core.hooksPath)"
+            exit 1
+          fi
+          test -x .githooks/pre-commit
+          # Idempotency: a second run must not fail or change the hook config.
+          ./scripts/init-project.sh --tools none --no-animation
+          test "$(git config --get core.hooksPath)" = ".githooks"
 
   python:
     runs-on: ubuntu-latest

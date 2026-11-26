@@ -1,9 +1,30 @@
 # Agent roles and process
 
+## Начальный индекс (START HERE)
+
+Этот файл — **обязательная точка входа** для любого агента в проекте, независимо
+от инструмента (Zed, Claude Code, Copilot, OpenCode, CI). Прочитайте его
+полностью перед первым действием, затем — в этом порядке:
+
+1. `.agents/skills/feedback-loop/SKILL.md` — обязательный процесс изменения.
+2. `.agents/agents/<role>.md` — чартер роли текущего шага.
+3. `openspec/config.yaml` — контекст и правила, которые OpenSpec инжектит в
+   каждый артефакт, `apply` и `archive`.
+
+Слой фреймворка **обязателен и накладывается поверх коробочного OpenSpec**.
+Команды OpenSpec (`openspec propose/apply/archive`, скиллы `/openspec-*`) — это
+механика *внутри* шагов, а не отдельный или заменяющий процесс. Изменение
+нельзя вести, минуя `feedback-loop`; единственное исключение — явный
+`feedback/waiver.md` для `trivial` (см. ниже).
+
+Если инструмент автоматически не читает `.agents/`, передайте агенту путь к
+этому файлу и к чартеру роли в контекст задачи.
+
 ## Единый процесс
 
-`feedback-loop` — обязательный процесс по умолчанию. Команды OpenSpec — механика
-внутри шагов, а не отдельный процесс.
+`feedback-loop` — обязательный процесс по умолчанию: frame → plan → build →
+verify → learn. Артефакт каждого шага — вход для следующего; открытые пункты
+переносятся через общий реестр, пока не будут закрыты, заменены или приняты.
 
 | Шаг | OpenSpec-механика | Роль |
 | --- | --- | --- |
@@ -15,13 +36,63 @@
 
 Артефакты: `openspec/changes/<change>/feedback/iter-NN/`, реестр —
 `feedback/ledger.md`. Перед шагом прочитайте чартер роли в `.agents/agents/`.
+Шаблоны артефактов и инструкции по запуску — в
+`.agents/skills/feedback-loop/`.
 
-Единственное исключение — `trivial`: изменения документации или опечатки без
-изменения поведения. Для него создайте `feedback/waiver.md` с причиной,
-владельцем и датой; решение о waiver фиксируется в ledger.
+## Делегирование по шагам (чистота контекста)
 
-Проверку выполняет независимый агент, сессия или человек. Автор Build не может
-быть верификатором того же изменения.
+Каждый шаг выполняйте в **отдельном контексте**: делегируйте его субагенту с
+ролью этого шага. Это снижает загрязнение контекста и делает проверку
+независимой.
+
+| Шаг | Субагент-роль |
+| --- | --- |
+| Frame | `product-owner` |
+| Plan | `developer` |
+| Build | `developer` |
+| Verify | `tester` — **не тот же агент, что Plan/Build** |
+| Learn | `product-owner` при участии всех |
+
+Контракт передачи субагенту (передавайте всё перечисленное явно):
+
+- изменение и итерация: `openspec/changes/<change>/`, `iter-NN`;
+- шаг и путь его артефакта (`feedback/iter-NN/<file>`);
+- что прочитать: `proposal.md`, `specs/`, `design.md`, предыдущий артефакт,
+  `ledger.md` — с путями, а не «по памяти»;
+- открытые ID из `ledger.md`, которые шаг обязан учесть в «Учтённые входы»;
+- гейт шага: `python3 scripts/verify-feedback.py --change <change> --gate <step>`;
+- кому и что передать дальше (короткое резюме: что учесть, что открыто, что
+  блокирует).
+
+Verify-субагент получает Build только как артефакт и доказательства, но не
+историю рассуждений автора Build. Строковое сравнение `author`/`verifier` —
+лишь нижняя граница; реальная независимость — отдельный контекст.
+
+## Гейты
+
+Единая таблица. Гейт не пройден — шаг не завершён, следующий не начинается.
+
+| Гейт | Команда | Условие |
+| --- | --- | --- |
+| Frame | `--change <c> --gate frame` | `00-frame.md` complete; есть проблема, метрики, scope, критерии |
+| Plan | `--change <c> --gate plan` | + `10-plan.md` complete; задачи с DoD, решения, риски |
+| Build | `--change <c> --gate build` | + `20-build.md` complete; доказательства и коммиты по задачам |
+| Verify | `--change <c> --gate verify` | + `30-verify.md` complete; независимость, трассировка `AC-*` |
+| Learn | `--change <c> --gate learn` | + `40-learn.md` complete; метрики сверены, есть вход цикла |
+| Apply | `--change <c> --gate apply` | frame complete, ledger, содержательный `proposal.md` и `specs/` **или** `skip_specs: true` |
+| Archive | `--change <c> --gate archive` | ровно `--final`: все шаги complete, открытые пункты перенесены, `tasks.md` закрыт |
+
+Все гейты — часть `scripts/verify-feedback.py`. `--gate archive` не может быть
+мягче `--final`. Перед архивом также обязателен `--final`.
+
+## Trivial и `skip_specs`
+
+Исключение — `trivial`: документация, опечатки, форматирование без изменения
+поведения. Для него создайте `feedback/waiver.md` с причиной, владельцем, датой
+и решением `D-###`, а в `.openspec.yaml` изменения укажите `skip_specs: true`
+(иначе коробочный `openspec validate` потребует дельту спек). Waiver нельзя
+совмещать с шагами полного цикла и с изменёнными `specs/`. Решение о waiver
+фиксируется в `ledger.md`.
 
 ## Роли
 
@@ -45,12 +116,18 @@
 - Код, тесты и документация одной функции — вместе.
 - Рефакторинг, не требуемый функцией, — отдельный коммит.
 - Подробные правила: `CONTRIBUTING.md`.
+- Локальный `pre-commit` (`.githooks/pre-commit`) запускает
+  `verify-feedback.py --all`; обход процесса коммитом не проходит.
 
 ## Проверки
 
 - `make check` — все проверки одной командой (тесты, эталонный цикл, отчёт, OpenSpec).
 - `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
-- `python3 scripts/verify-feedback.py --all` — в CI; изменение без `feedback/` — ошибка.
-- `python3 scripts/feedback-report.py --all --include-archive` — метрики цикла (полнота, трассировка, waiver, время до verify).
-- `python3 -m unittest discover -s scripts/tests -v` — тесты валидатора и отчёта.
+- `python3 scripts/verify-feedback.py --change <change> --gate <step>` — гейт шага.
+- `python3 scripts/verify-feedback.py --all` — в CI и в `pre-commit`; изменение
+  без `feedback/` при закрытых задачах — ошибка.
+- `python3 scripts/feedback-report.py --all --include-archive` — метрики цикла
+  (полнота, трассировка, waiver, время до verify).
+- `python3 -m unittest discover -s scripts/tests -v` — тесты валидатора, отчёта и
+  инициализатора.
 - `openspec validate --all` — обязательна.

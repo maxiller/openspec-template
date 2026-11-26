@@ -33,7 +33,7 @@ next: 30-verify.md
 | ID | Задача | Владелец | Статус | Доказательство | Commit |
 | --- | --- | --- | --- | --- | --- |
 | T-002 | Реализовать выдачу reset-токена | Developer | done | `pytest tests/auth/test_reset.py` — 6 passed | `a1b2c3d` |
-| T-003 | Добавить endpoint сброса | Developer | done | `pytest tests/api/test_reset.py` — 5 passed | `e4f5g6h` |
+| T-003 | Добавить endpoint сброса | Developer | done | `pytest tests/api/test_reset.py` — 5 passed | `f6a7b8c` |
 
 ## Отклонения от плана
 
@@ -55,7 +55,7 @@ next: 30-verify.md
 
 ## Доказательства
 
-- Коммиты: `a1b2c3d`, `e4f5g6h`.
+- Коммиты: `a1b2c3d`, `f6a7b8c`.
 - Тесты: `pytest tests/auth/test_reset.py tests/api/test_reset.py` — 11 passed.
 - Линт и типы: `ruff check`, `mypy` — без ошибок.
 - Безопасность: токен хранится в виде хеша, тело запроса не логируется.

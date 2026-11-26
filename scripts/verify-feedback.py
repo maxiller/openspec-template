@@ -5,8 +5,29 @@ Usage:
     python3 scripts/verify-feedback.py --change <change> [--root .] [--final]
     python3 scripts/verify-feedback.py --all [--root .]
     python3 scripts/verify-feedback.py --path examples/feedback --final
+    python3 scripts/verify-feedback.py --change <change> --gate frame|plan|build|verify|learn
+    python3 scripts/verify-feedback.py --change <change> --gate apply
+    python3 scripts/verify-feedback.py --change <change> --gate archive
 
 Exit code 0 when there are no errors. Warnings do not fail the run.
+
+``--all`` distinguishes three states of an active change:
+
+- ``cycle``     — feedback/iter-NN exists; artifacts are validated in full.
+- ``waiver``    — feedback/waiver.md exists; the trivial exception is validated.
+- ``not-started`` — no feedback yet and no completed tasks.md items: a warning,
+  not an error, so a freshly proposed change does not turn CI red.
+- ``bypassed``  — tasks.md already has completed items but there is no feedback:
+  an error, because the declared process was skipped.
+
+``--gate apply`` is the pre-``openspec apply`` gate: it fails unless a completed
+``00-frame.md``, a ``ledger.md``, a substantive ``proposal.md`` and either a spec
+delta or ``skip_specs: true`` already exist.
+
+``--gate frame|plan|build|verify|learn`` is a per-step gate: all previous steps
+must be complete and the named step must be ``complete``. ``--gate archive`` is
+exactly equivalent to ``--final`` so an archive can never be greener than the
+final check.
 """
 
 from __future__ import annotations
@@ -92,15 +113,39 @@ TASK_STATUSES = {"open", "in_progress", "done", "deferred", "cancelled"}
 DECISION_STATUSES = {"proposed", "accepted", "superseded"}
 RISK_STATUSES = {"open", "mitigated", "accepted", "closed"}
 ID_RE = re.compile(r"\b([TDR])-(\d{3,})\b")
+AC_ID_RE = re.compile(r"\b(AC-\d{1,4})\b", re.IGNORECASE)
+SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DECISION_ID_RE = re.compile(r"^D-\d{3,}$")
 WAIVER_REASON_MIN_LENGTH = 20
+BUILD_EVIDENCE_MIN_LENGTH = 8
+# A row whose primary/descriptive cell is one of these is an explicit "none".
+PLACEHOLDER_TOKENS = {"", "—", "–", "-", "нет", "no", "none", "n/a", "na", "tbd", "тбд", "null"}
+# Which column decides whether a table row is real or an explicit "none" row.
+SECTION_PRIMARY = {
+    "Задачи": "Задача",
+    "Решения": "Решение",
+    "Риски": "Риск",
+    "Учтённые входы": "Что",
+    "Трассировка критериев": "Критерий приёмки",
+}
+# Ordered gates a change must pass; archive === final.
+STEP_GATES = ("frame", "plan", "build", "verify", "learn")
 
 TASKS_REQUIRED = {"ID", "Задача", "Владелец", "Статус"}
 DECISIONS_REQUIRED = {"ID", "Решение", "Обоснование", "Альтернативы", "Статус"}
 RISKS_REQUIRED = {"ID", "Риск", "Вероятность", "Влияние", "Смягчение", "Владелец", "Статус"}
 INPUTS_REQUIRED = {"ID", "Что", "Как учтено"}
-TRACE_REQUIRED = {"Критерий приёмки", "Проверка", "Результат", "Доказательство"}
+TRACE_REQUIRED = {
+    "Критерий приёмки",
+    "Сценарий спеки",
+    "Проверка",
+    "Результат",
+    "Доказательство",
+}
+CHECKED_BOX_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+")
+SCENARIO_RE = re.compile(r"^#{3,6}\s+Scenario:\s*(.+?)\s*$", re.IGNORECASE)
+TASKS_MD_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.+?)\s*$")
 LEDGER_REQUIRED = {
     "Задачи": {"ID", "Владелец", "Статус"},
     "Решения": {"ID", "Обоснование", "Альтернативы", "Статус"},
@@ -157,40 +202,183 @@ def normalize(text: str) -> str:
     return text.strip(" .,:;—-")
 
 
-def extract_criteria(path: Path) -> list[str]:
+def extract_criteria_entries(path: Path) -> list[tuple[str, str]]:
+    """Return acceptance criteria as ``(AC-ID or "", text)`` pairs.
+
+    The recommended format is ``- [ ] AC-1: <text>``. Stable IDs make
+    traceability robust against paraphrasing; criteria without an ID fall back
+    to normalized text matching for backward compatibility with old cycles.
+    """
     sections = parse_sections(path.read_text(encoding="utf-8"))
-    criteria: list[str] = []
+    entries: list[tuple[str, str]] = []
     for line in sections.get("Критерии приёмки", []):
         match = re.match(r"^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+(.+?)\s*$", line)
-        if match:
-            criteria.append(match.group(1).strip())
-    return criteria
+        if not match:
+            continue
+        text = match.group(1).strip()
+        ac = AC_ID_RE.search(text)
+        if ac:
+            ac_id = ac.group(1).upper()
+            text = AC_ID_RE.sub("", text, count=1).lstrip(" :—-\t")
+            entries.append((ac_id, text))
+        else:
+            entries.append(("", text))
+    return entries
+
+
+def extract_criteria(path: Path) -> list[str]:
+    return [text for _, text in extract_criteria_entries(path)]
+
+
+def is_placeholder(value: str) -> bool:
+    """True for explicit "none" markers such as —, -, нет, none, n/a."""
+    text = value.strip().lower()
+    if text in PLACEHOLDER_TOKENS:
+        return True
+    if text.startswith("—") or text.startswith("–"):
+        return True
+    return bool(re.match(r"^(нет|no|none)\b", text))
+
+
+def unchecked_items(lines: list[str]) -> list[str]:
+    """Return checkbox texts that are still open (``[ ]``)."""
+    items: list[str] = []
+    for line in lines:
+        match = CHECKED_BOX_RE.match(line)
+        if match and match.group(1) == " ":
+            items.append(line.strip())
+    return items
+
+
+def section_text(lines: list[str]) -> str:
+    return "\n".join(lines)
+
+
+def parse_consumes(text: str) -> list[str]:
+    """Parse the YAML list under the ``consumes:`` frontmatter key."""
+    lines = text.splitlines()
+    consumes: list[str] = []
+    collecting = False
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if re.match(r"^consumes:\s*$", line):
+            collecting = True
+            continue
+        if collecting:
+            match = re.match(r"^\s+-\s+(.+?)\s*$", line)
+            if match:
+                consumes.append(match.group(1).strip().strip('"').strip("'"))
+            elif line.strip() and not line.startswith((" ", "\t")):
+                collecting = False
+    return consumes
+
+
+def collect_scenarios(specs_dir: Path) -> set[str]:
+    names: set[str] = set()
+    if not specs_dir.is_dir():
+        return names
+    for path in specs_dir.rglob("*.md"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            match = SCENARIO_RE.match(line)
+            if match:
+                names.add(normalize(match.group(1)))
+    return names
+
+
+def parse_tasks_md(path: Path) -> tuple[int, int] | None:
+    """Return (checked, unchecked) counts from an OpenSpec tasks.md, or None."""
+    if not path.is_file():
+        return None
+    checked = unchecked = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = TASKS_MD_RE.match(line)
+        if not match:
+            continue
+        if match.group(1).lower() == "x":
+            checked += 1
+        else:
+            unchecked += 1
+    return checked, unchecked
+
+
+def change_checked_tasks(change_dir: Path | None) -> int:
+    if change_dir is None:
+        return 0
+    parsed = parse_tasks_md(change_dir / "tasks.md")
+    return parsed[0] if parsed else 0
+
+
+def is_archived(path: Path) -> bool:
+    return "archive" in path.parts
+
+
+def change_skip_specs(change_dir: Path | None) -> bool:
+    """True when the change declares ``skip_specs: true`` in .openspec.yaml.
+
+    Stock OpenSpec requires a spec delta (or this marker) for non-trivial
+    changes; the framework honors the same marker so a docs/tooling change can
+    pass ``openspec validate`` without a synthetic delta.
+    """
+    if change_dir is None:
+        return False
+    metadata = change_dir / ".openspec.yaml"
+    if not metadata.is_file():
+        return False
+    for line in metadata.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\s*skip_specs:\s*true\s*$", line, re.IGNORECASE):
+            return True
+    return False
 
 
 def validate_coverage(
     result: Result,
     frame_path: Path,
     verify_path: Path,
-    criteria: list[str],
+    criteria: list[tuple[str, str]],
     trace_rows: list[dict[str, str]],
 ) -> None:
     if not criteria:
         result.error(frame_path, "в frame нет критериев приёмки")
         return
-    trace = [normalize(row.get("Критерий приёмки", "")) for row in trace_rows]
-    trace_set = {item for item in trace if item}
-    for criterion in criteria:
-        if normalize(criterion) not in trace_set:
-            result.error(
-                verify_path,
-                f"критерий не прослеживается в verify: «{criterion}»",
-            )
-    frame_set = {normalize(criterion) for criterion in criteria}
+
+    # Collect trace references. A cell may be a stable ``AC-n`` id (preferred) or
+    # the criterion text (legacy fallback); support both.
+    trace_ids: set[str] = set()
+    trace_texts: set[str] = set()
     for row in trace_rows:
         value = row.get("Критерий приёмки", "")
-        normalized = normalize(value)
-        if normalized and normalized not in frame_set:
-            result.warning(verify_path, f"в трассировке критерий вне frame: «{value}»")
+        ac = AC_ID_RE.fullmatch(value.strip())
+        if ac:
+            trace_ids.add(ac.group(1).upper())
+        else:
+            normalized = normalize(value)
+            if normalized:
+                trace_texts.add(normalized)
+
+    frame_ids = {ac_id for ac_id, _ in criteria if ac_id}
+    frame_texts = {normalize(text) for _, text in criteria if text}
+
+    for ac_id, text in criteria:
+        by_id = bool(ac_id) and ac_id in trace_ids
+        by_text = bool(text) and normalize(text) in trace_texts
+        if not (by_id or by_text):
+            label = f"{ac_id} ({text})" if ac_id else text
+            result.error(
+                verify_path,
+                f"критерий не прослеживается в verify: «{label}»",
+            )
+
+    for row in trace_rows:
+        value = row.get("Критерий приёмки", "")
+        ac = AC_ID_RE.fullmatch(value.strip())
+        if ac:
+            if ac.group(1).upper() not in frame_ids:
+                result.warning(verify_path, f"в трассировке критерий вне frame: «{value}»")
+        else:
+            normalized = normalize(value)
+            if normalized and normalized not in frame_texts:
+                result.warning(verify_path, f"в трассировке критерий вне frame: «{value}»")
 
 
 def table_cells(line: str) -> list[str]:
@@ -238,6 +426,7 @@ def validate_table(
     required: set[str],
     strict: bool,
     require_rows: bool = True,
+    primary: str | None = None,
 ) -> list[dict[str, str]]:
     parsed = parse_table(lines)
     if parsed is None:
@@ -251,11 +440,26 @@ def validate_table(
             f"секция «{section}»: нет колонок {', '.join(sorted(missing))}",
         )
     index = {name: header.index(name) for name in required if name in header}
+    primary_index = header.index(primary) if primary and primary in header else None
     data_rows = non_empty_rows(rows)
-    if require_rows and strict and not data_rows:
+
+    # Split real rows from explicit "none" rows (e.g. "— | Нет задач | —").
+    # The service columns (Iteration, Статус, …) must not prevent an explicit
+    # "none" row from being recognized, so only the descriptive column decides.
+    substantive: list[list[str]] = []
+    saw_placeholder = False
+    for row in data_rows:
+        if primary_index is not None:
+            if is_placeholder(row_value(row, primary_index)):
+                saw_placeholder = True
+                continue
+        substantive.append(row)
+
+    if require_rows and strict and not substantive and not saw_placeholder:
         result.error(where, f"секция «{section}»: таблица пуста")
+
     parsed_rows: list[dict[str, str]] = []
-    for number, row in enumerate(data_rows, start=1):
+    for number, row in enumerate(substantive, start=1):
         values = {name: row_value(row, index.get(name)) for name in required}
         parsed_rows.append(values)
         if strict:
@@ -337,20 +541,24 @@ def validate_step(
             INPUTS_REQUIRED,
             strict,
             require_rows=spec["id"] != "frame",
+            primary=SECTION_PRIMARY["Учтённые входы"],
         )
     if "Задачи" in sections:
         rows["tasks"] = validate_table(
-            result, path, "Задачи", sections["Задачи"], TASKS_REQUIRED, strict
+            result, path, "Задачи", sections["Задачи"], TASKS_REQUIRED, strict,
+            primary=SECTION_PRIMARY["Задачи"],
         )
         validate_status(result, path, "Задачи", rows["tasks"], TASK_STATUSES)
     if "Решения" in sections:
         rows["decisions"] = validate_table(
-            result, path, "Решения", sections["Решения"], DECISIONS_REQUIRED, strict
+            result, path, "Решения", sections["Решения"], DECISIONS_REQUIRED, strict,
+            primary=SECTION_PRIMARY["Решения"],
         )
         validate_status(result, path, "Решения", rows["decisions"], DECISION_STATUSES)
     if "Риски" in sections:
         rows["risks"] = validate_table(
-            result, path, "Риски", sections["Риски"], RISKS_REQUIRED, strict
+            result, path, "Риски", sections["Риски"], RISKS_REQUIRED, strict,
+            primary=SECTION_PRIMARY["Риски"],
         )
         validate_status(result, path, "Риски", rows["risks"], RISK_STATUSES)
 
@@ -362,6 +570,7 @@ def validate_step(
             sections["Трассировка критериев"],
             TRACE_REQUIRED,
             strict,
+            primary=SECTION_PRIMARY["Трассировка критериев"],
         )
         rows["trace"] = trace
 
@@ -379,11 +588,23 @@ def validate_step(
                 commit_index = header.index("Commit")
                 status_index = header.index("Статус")
                 for row in raw_rows:
-                    if row_value(row, status_index).lower() == "done":
-                        if not row_value(row, evidence_index):
-                            result.error(path, "задача done без доказательства")
-                        if not row_value(row, commit_index):
-                            result.error(path, "задача done без коммита")
+                    if row_value(row, status_index).lower() != "done":
+                        continue
+                    evidence = row_value(row, evidence_index)
+                    commit = row_value(row, commit_index)
+                    if not is_substantive(evidence, min_length=BUILD_EVIDENCE_MIN_LENGTH):
+                        result.error(
+                            path,
+                            "задача done без содержательного доказательства "
+                            "(нужна команда и результат, а не «OK»)",
+                        )
+                    if not commit:
+                        result.error(path, "задача done без коммита")
+                    elif not is_commit_ref(commit):
+                        result.error(
+                            path,
+                            f"коммит «{commit}» должен быть SHA или ссылкой на PR/commit",
+                        )
 
     if spec["id"] == "verify":
         independent = frontmatter.get("independent", "").strip().lower()
@@ -392,6 +613,39 @@ def validate_step(
             result.error(path, "для завершённой проверки требуется independent: true")
         if strict and not verifier:
             result.error(path, "не указан verifier")
+        independence = sections.get("Независимость проверки", [])
+        if strict and independence:
+            joined = section_text(independence)
+            if re.search(r"\[[ ]\][^\n]*не участвовал", joined):
+                result.error(
+                    path,
+                    "не отмечена независимость: подтвердите, что верификатор не участвовал в Build",
+                )
+            match = re.search(
+                r"Как обеспечена независимость[:：]\s*(.*)", joined
+            )
+            evidence = match.group(1).strip() if match else ""
+            if not is_substantive(evidence, min_length=5):
+                result.error(
+                    path,
+                    "опишите, как обеспечена независимость (отдельная сессия, агент, человек)",
+                )
+
+    if status == "complete" and "Гейт шага" in sections:
+        open_boxes = unchecked_items(sections["Гейт шага"])
+        if open_boxes:
+            result.error(
+                path,
+                f"status: complete, но не закрыты пункты гейта: {len(open_boxes)}",
+            )
+
+    if spec["id"] == "frame" and final and "Критерии приёмки" in sections:
+        open_criteria = unchecked_items(sections["Критерии приёмки"])
+        if open_criteria:
+            result.error(
+                path,
+                f"в финальной проверке не все критерии приёмки отмечены: {len(open_criteria)}",
+            )
 
     return frontmatter, rows
 
@@ -417,21 +671,40 @@ def is_substantive(text: str, min_length: int = WAIVER_REASON_MIN_LENGTH) -> boo
     return True
 
 
+def is_commit_ref(value: str) -> bool:
+    """True for a hex SHA or a PR/commit reference."""
+    text = value.strip().strip("`")
+    if SHA_RE.fullmatch(text):
+        return True
+    return bool(
+        re.search(r"(?:#[0-9]+|/pull/[0-9]+|/commit/|[0-9a-fA-F]{7,40})", text)
+    )
+
+
 def validate_ledger(
     result: Result, path: Path, final: bool
-) -> tuple[set[str], dict[str, str]]:
+) -> tuple[set[str], dict[str, str], dict[str, str]]:
     if not path.is_file():
         result.error(path, "ledger.md не найден")
-        return set(), {}
+        return set(), {}, {}
     text = path.read_text(encoding="utf-8")
     sections = parse_sections(text)
     ids: set[str] = set()
     decisions: dict[str, str] = {}
+    statuses: dict[str, str] = {}
     for section, required in LEDGER_REQUIRED.items():
         if section not in sections:
             result.error(path, f"нет секции «{section}»")
             continue
-        rows = validate_table(result, path, section, sections[section], required, final)
+        rows = validate_table(
+            result,
+            path,
+            section,
+            sections[section],
+            required,
+            final,
+            primary=SECTION_PRIMARY.get(section),
+        )
         for number, row in enumerate(rows, start=1):
             match = ID_RE.search(row.get("ID", ""))
             if not match:
@@ -442,6 +715,7 @@ def validate_ledger(
                 result.error(path, f"дубликат ID {item_id}")
             ids.add(item_id)
             status = row.get("Статус", "").lower()
+            statuses[item_id] = status
             allowed = {
                 "Задачи": TASK_STATUSES,
                 "Решения": DECISION_STATUSES,
@@ -454,7 +728,7 @@ def validate_ledger(
                 )
             if section == "Решения":
                 decisions[item_id] = status
-    return ids, decisions
+    return ids, decisions, statuses
 
 
 def validate_waiver(result: Result, path: Path, change_dir: Path | None) -> bool:
@@ -482,8 +756,18 @@ def validate_waiver(result: Result, path: Path, change_dir: Path | None) -> bool
         result.error(path, "waiver: требуется behavior_change: false")
     if change_dir is not None:
         specs = change_dir / "specs"
-        if specs.is_dir() and any(specs.rglob("*.md")):
+        has_delta = specs.is_dir() and any(specs.rglob("*.md"))
+        if has_delta:
             result.error(path, "waiver: нельзя применять при изменённых specs/")
+        elif (change_dir / ".openspec.yaml").is_file() or (change_dir / "proposal.md").is_file():
+            # Real OpenSpec change: stock `openspec validate` needs a delta or the
+            # `skip_specs: true` marker, so a waiver without it would fail stock.
+            if not change_skip_specs(change_dir):
+                result.error(
+                    path,
+                    "waiver: добавьте `skip_specs: true` в .openspec.yaml изменения, "
+                    "иначе `openspec validate` потребует дельту спек",
+                )
     return True
 
 
@@ -501,7 +785,7 @@ def iteration_dirs(feedback: Path) -> list[tuple[int, Path]]:
 def _validate_waiver_ledger(result: Result, feedback: Path, final: bool) -> None:
     waiver_path = feedback / "waiver.md"
     frontmatter = parse_frontmatter(waiver_path.read_text(encoding="utf-8"))
-    _, decisions = validate_ledger(result, feedback / "ledger.md", final)
+    _, decisions, _ = validate_ledger(result, feedback / "ledger.md", final)
     decision = frontmatter.get("decision", "").strip()
     if decision and DECISION_ID_RE.match(decision):
         if decision not in decisions:
@@ -530,8 +814,24 @@ def validate_feedback(
     feedback: Path,
     final: bool,
     change_dir: Path | None = None,
+    lenient: bool = False,
 ) -> None:
     if not feedback.is_dir():
+        if lenient:
+            checked = change_checked_tasks(change_dir)
+            if checked > 0:
+                result.error(
+                    feedback,
+                    "процесс обойдён: в tasks.md есть закрытые задачи, но feedback/"
+                    " не создан — начните с 00-frame.md",
+                )
+            else:
+                result.warning(
+                    feedback,
+                    "feedback-loop не начат: создайте feedback/iter-01/00-frame.md"
+                    " или feedback/waiver.md для trivial-изменения",
+                )
+            return
         result.error(
             feedback,
             "каталог feedback не найден; создайте цикл или feedback/waiver.md",
@@ -543,20 +843,18 @@ def validate_feedback(
         result.warning(feedback, "изменение помечено waiver: шаги не проверяются")
         return
 
-    ledger_ids, _ = validate_ledger(result, feedback / "ledger.md", final)
+    ledger_ids, _, ledger_statuses = validate_ledger(result, feedback / "ledger.md", final)
     iterations = iteration_dirs(feedback)
     if not iterations:
         flat = [feedback / spec["file"] for spec in STEP_SPECS if (feedback / spec["file"]).is_file()]
         if flat:
             iterations = [(1, feedback)]
-        elif final:
-            result.error(feedback, "нет ни одной итерации iter-NN")
-            return
         else:
             result.error(feedback, "нет ни одной итерации iter-NN")
             return
 
     all_step_ids: set[str] = set()
+    input_ids: set[str] = set()
     statuses_by_iteration: dict[int, list[tuple[str, str, Path]]] = {}
     for iteration, directory in iterations:
         statuses: list[tuple[str, str, Path]] = []
@@ -572,12 +870,32 @@ def validate_feedback(
                 continue
             frontmatter, rows = validate_step(result, path, spec, final, iteration)
             rows_by_step[spec["id"]] = rows
-            statuses.append((spec["id"], frontmatter.get("status", "").lower(), path))
+            status = frontmatter.get("status", "").lower()
+            statuses.append((spec["id"], status, path))
             all_step_ids.update(collect_ids({spec["id"]: rows}))
+            step_input_ids = [
+                f"{kind}-{number}"
+                for row in rows.get("inputs", [])
+                for kind, number in ID_RE.findall(row.get("ID", ""))
+            ]
+            input_ids.update(step_input_ids)
+            if spec["id"] != "frame" and status == "complete" and not step_input_ids:
+                result.error(
+                    path,
+                    "«Учтённые входы» не ссылается ни на один ID: следующий шаг"
+                    " обязан учесть открытые пункты предыдущего",
+                )
+            if (
+                change_dir is not None
+                and "changes" in change_dir.parts
+                and not is_archived(change_dir)
+            ):
+                validate_consumes(result, path, frontmatter, change_dir)
         statuses_by_iteration[iteration] = statuses
 
         build = directory / "20-build.md"
         verify = directory / "30-verify.md"
+        plan = directory / "10-plan.md"
         if build.is_file() and verify.is_file():
             author = parse_frontmatter(build.read_text(encoding="utf-8")).get("author", "").strip()
             verifier = parse_frontmatter(verify.read_text(encoding="utf-8")).get("verifier", "").strip()
@@ -586,19 +904,29 @@ def validate_feedback(
                     verify,
                     "верификатор совпадает с автором Build; проверка не независима",
                 )
+            if plan.is_file():
+                plan_author = parse_frontmatter(plan.read_text(encoding="utf-8")).get("author", "").strip()
+                if plan_author and verifier and plan_author == verifier:
+                    result.error(
+                        verify,
+                        "верификатор совпадает с автором Plan; проверка не независима",
+                    )
 
         frame = directory / "00-frame.md"
         status_by_id = {step: status for step, status, _ in statuses}
         if frame.is_file() and verify.is_file() and (
             final or status_by_id.get("verify") == "complete"
         ):
+            trace_rows = rows_by_step.get("verify", {}).get("trace", [])
             validate_coverage(
                 result,
                 frame,
                 verify,
-                extract_criteria(frame),
-                rows_by_step.get("verify", {}).get("trace", []),
+                extract_criteria_entries(frame),
+                trace_rows,
             )
+            if change_dir is not None:
+                validate_scenarios(result, verify, trace_rows, change_dir)
 
     for iteration, statuses in statuses_by_iteration.items():
         seen_incomplete = False
@@ -608,6 +936,8 @@ def validate_feedback(
                 continue
             if status == "complete" and seen_incomplete:
                 result.error(path, f"шаг {step} завершён раньше предыдущего")
+            if status == "in_progress" and seen_incomplete:
+                result.warning(path, f"шаг {step} начат до завершения предыдущего")
             if status != "complete":
                 seen_incomplete = True
         if final:
@@ -621,6 +951,131 @@ def validate_feedback(
         result.error(feedback / "ledger.md", f"ID {item} есть в шагах, но отсутствует в ledger")
     for item in missing_in_steps:
         result.error(feedback / "ledger.md", f"ID {item} есть в ledger, но отсутствует в шагах")
+    for item in sorted(input_ids - ledger_ids):
+        result.error(
+            feedback / "ledger.md",
+            f"«Учтённые входы» ссылается на {item}, которого нет в ledger",
+        )
+
+    validate_open_items(result, feedback, ledger_statuses, final)
+    validate_tasks_reconciliation(result, feedback, change_dir, ledger_statuses, final)
+
+
+def validate_consumes(
+    result: Result,
+    path: Path,
+    frontmatter: dict[str, str],
+    change_dir: Path,
+) -> None:
+    """Warn about ``consumes:`` paths that no longer resolve.
+
+    After archiving, the change directory moves under ``changes/archive/``, so
+    absolute ``openspec/changes/<change>/...`` paths become stale. This is
+    historical trace data and must not fail the run: archived changes are
+    skipped, active ones get a warning.
+    """
+    text = path.read_text(encoding="utf-8")
+    for consumed in parse_consumes(text):
+        if "<" in consumed or consumed.endswith("/"):
+            continue
+        if not (change_dir / consumed).exists() and not Path(consumed).exists():
+            result.warning(
+                path,
+                f"consumes указывает на отсутствующий файл «{consumed}»"
+                " (пути устаревают после архива)",
+            )
+
+
+def validate_scenarios(
+    result: Result,
+    verify_path: Path,
+    trace_rows: list[dict[str, str]],
+    change_dir: Path,
+) -> None:
+    specs_dir = change_dir / "specs"
+    if not specs_dir.is_dir():
+        return
+    scenarios = collect_scenarios(specs_dir)
+    if not scenarios:
+        return
+    for row in trace_rows:
+        reference = row.get("Сценарий спеки", "").strip()
+        if not reference:
+            continue
+        normalized = normalize(reference)
+        if normalized not in scenarios:
+            result.error(
+                verify_path,
+                f"сценарий спеки не найден в specs/: «{reference}»",
+            )
+
+
+def validate_open_items(
+    result: Result,
+    feedback: Path,
+    ledger_statuses: dict[str, str],
+    final: bool,
+) -> None:
+    """Invariant 7: open items must not be lost at the end of the cycle."""
+    if not final:
+        return
+    open_ids = {
+        item_id
+        for item_id, status in ledger_statuses.items()
+        if status in {"open", "in_progress"}
+    }
+    if not open_ids:
+        return
+    learn_text = ""
+    for _, directory in iteration_dirs(feedback):
+        learn = directory / "40-learn.md"
+        if learn.is_file():
+            learn_text += learn.read_text(encoding="utf-8")
+    for item in sorted(open_ids):
+        if item not in learn_text:
+            result.error(
+                feedback / "ledger.md",
+                f"открытый пункт {item} потерян: перенесите его в 40-learn.md"
+                " или закройте статусом",
+            )
+
+
+def validate_tasks_reconciliation(
+    result: Result,
+    feedback: Path,
+    change_dir: Path | None,
+    ledger_statuses: dict[str, str],
+    final: bool,
+) -> None:
+    """Reconcile OpenSpec tasks.md with the feedback ledger (two state models)."""
+    if change_dir is None:
+        return
+    parsed = parse_tasks_md(change_dir / "tasks.md")
+    if parsed is None:
+        return
+    checked, unchecked = parsed
+    if checked > 0:
+        has_build = any(
+            (directory / "20-build.md").is_file()
+            for _, directory in iteration_dirs(feedback)
+        ) or (feedback / "20-build.md").is_file()
+        if not has_build:
+            result.error(
+                change_dir / "tasks.md",
+                "в tasks.md есть закрытые задачи, но шаг Build не создан",
+            )
+        done_ledger = sum(1 for status in ledger_statuses.values() if status == "done")
+        if checked > done_ledger:
+            result.warning(
+                change_dir / "tasks.md",
+                f"в tasks.md отмечено задач ({checked}) больше, чем done в ledger"
+                f" ({done_ledger})",
+            )
+    if final and unchecked > 0:
+        result.error(
+            change_dir / "tasks.md",
+            f"в финальной проверке tasks.md содержит незакрытые задачи: {unchecked}",
+        )
 
 
 def archived_feedback_dirs(changes: Path) -> list[tuple[Path, Path]]:
@@ -658,6 +1113,81 @@ def resolve_feedback(args: argparse.Namespace) -> list[tuple[Path, Path | None]]
     raise SystemExit("укажите --change, --all или --path")
 
 
+def validate_gate_apply(
+    result: Result, feedback: Path, change_dir: Path | None = None
+) -> None:
+    """Pre-``openspec apply`` gate: a completed frame, a ledger, and valid inputs.
+
+    Besides the feedback artifact, ``apply`` must be structurally valid for the
+    stock CLI: a non-trivial proposal and either a spec delta or an explicit
+    ``skip_specs: true`` marker.
+    """
+    if not feedback.is_dir():
+        result.error(
+            feedback,
+            "feedback-loop не начат: перед apply нужен feedback/iter-01/00-frame.md"
+            " (см. .agents/skills/feedback-loop) или waiver.md для trivial",
+        )
+        return
+    if not (feedback / "ledger.md").is_file():
+        result.error(feedback, "нет ledger.md: начните цикл с frame и реестра")
+    iterations = iteration_dirs(feedback)
+    if not iterations:
+        result.error(feedback, "нет ни одной итерации iter-NN: создайте 00-frame.md")
+        return
+    _, latest = iterations[-1]
+    frame = latest / "00-frame.md"
+    if not frame.is_file():
+        result.error(frame, "нет 00-frame.md: frame должен предшествовать apply")
+        return
+    status = parse_frontmatter(frame.read_text(encoding="utf-8")).get("status", "").strip().lower()
+    if status != "complete":
+        result.error(frame, "frame не complete: завершите frame до apply")
+
+    if change_dir is None or is_archived(change_dir):
+        return
+    proposal = change_dir / "proposal.md"
+    if not proposal.is_file() or not is_substantive(
+        proposal.read_text(encoding="utf-8"), min_length=20
+    ):
+        result.error(
+            proposal,
+            "apply требует содержательный proposal.md (проблема и изменение)",
+        )
+    specs = change_dir / "specs"
+    has_delta = specs.is_dir() and any(specs.rglob("*.md"))
+    if not has_delta and not change_skip_specs(change_dir):
+        result.error(
+            change_dir / ".openspec.yaml",
+            "apply требует specs/ с дельтой или `skip_specs: true` в .openspec.yaml",
+        )
+
+
+def validate_gate_step(
+    result: Result,
+    feedback: Path,
+    step: str,
+    change_dir: Path | None,
+) -> None:
+    """Gate for a single step: all previous steps complete and this step complete."""
+    validate_feedback(result, feedback, final=False, change_dir=change_dir)
+    if step not in STEP_GATES:
+        return
+    index = STEP_GATES.index(step)
+    iterations = iteration_dirs(feedback)
+    if not iterations:
+        return
+    _, latest = iterations[-1]
+    path = latest / STEP_SPECS[index]["file"]
+    if not path.is_file():
+        result.error(path, f"гейт {step}: артефакт шага отсутствует")
+        return
+    status = parse_frontmatter(path.read_text(encoding="utf-8")).get("status", "").strip().lower()
+    if status != "complete":
+        result.error(path, f"гейт {step}: шаг не complete (status: {status or 'missing'})")
+
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate feedback-loop artifacts")
     target = parser.add_mutually_exclusive_group(required=True)
@@ -671,17 +1201,52 @@ def main() -> int:
         action="store_true",
         help="с --all также проверять архивные изменения",
     )
+    parser.add_argument(
+        "--gate",
+        choices=[*STEP_GATES, "apply", "archive"],
+        help=(
+            "гейт: frame|plan|build|verify|learn требуют завершённый шаг и все "
+            "предыдущие; apply требует завершённый frame и валидные входы; "
+            "archive равнозначен --final"
+        ),
+    )
     args = parser.parse_args()
+
+    if args.gate == "archive":
+        args.final = True
+
+    if args.gate in (*STEP_GATES, "apply"):
+        if not args.change:
+            parser.error(f"--gate {args.gate} требует --change")
+        changes = Path(args.root) / "openspec" / "changes"
+        change_dir = changes / args.change
+        feedback = change_dir / "feedback"
+        result = Result()
+        print(f"Checking {args.gate} gate for {feedback}")
+        if args.gate == "apply":
+            validate_gate_apply(result, feedback, change_dir)
+        else:
+            validate_gate_step(result, feedback, args.gate, change_dir)
+        for warning in result.warnings:
+            print(f"warning: {warning}")
+        for error in result.errors:
+            print(f"error: {error}", file=sys.stderr)
+        if result.errors:
+            print(f"\n{len(result.errors)} error(s)")
+            return 1
+        print(f"OK: {args.gate} gate passed")
+        return 0
 
     targets = resolve_feedback(args)
     if not targets:
         print("No changes with feedback found.")
         return 0
 
+    lenient = bool(args.all) and not args.final
     result = Result()
     for feedback, change_dir in targets:
         print(f"Checking {feedback}")
-        validate_feedback(result, feedback, args.final, change_dir)
+        validate_feedback(result, feedback, args.final, change_dir, lenient=lenient)
 
     for warning in result.warnings:
         print(f"warning: {warning}")
