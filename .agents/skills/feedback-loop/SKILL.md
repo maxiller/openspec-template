@@ -105,7 +105,7 @@ feedback/
 | Шаг | Роль | Вход | Выход | Гейт |
 | --- | --- | --- | --- | --- |
 | Frame | `product-owner` | proposal, specs, предыдущий learn | `00-frame.md` | Есть проблема, измеримая цель, scope/non-goals, критерии приёмки |
-| Plan | `developer` | frame, specs, design | `10-plan.md` | Задачи с DoD, решения с обоснованием, риски со смягчением |
+| Plan | `developer` | frame, specs, design | `10-plan.md` + `tasks.md` | Задачи с DoD, решения с обоснованием, риски со смягчением |
 | Build | `developer` | plan, tasks | `20-build.md` | Задачи закрыты или отложены, quality gates пройдены, есть доказательства и коммиты |
 | Verify | `tester` | build, specs, критерии приёмки | `30-verify.md` | Критерии прослеживаются до проверок, проверка независима, блокеров нет |
 | Learn | `product-owner` + все | все артефакты и метрики | `40-learn.md` | Результат сверен с метриками, есть вход для следующего цикла |
@@ -137,6 +137,12 @@ feedback/
 Разложите работу на задачи с критериями готовности. Опишите технические решения,
 альтернативы и trade-offs. Свяжите каждую задачу с требованием или критерием
 приёмки. Добавьте риски реализации и план проверки.
+
+Создайте или обновите `openspec/changes/<change>/tasks.md` — чек-лист задач
+для коробочного OpenSpec (его читают `openspec archive` и скилл
+`/openspec-apply-change`). Каждый пункт вида `- [ ] T-001: текст задачи`
+зеркалирует задачу реестра; отмечайте пункт закрытым синхронно со статусом
+`done` в `ledger.md`.
 
 ### Build
 
@@ -195,7 +201,10 @@ no-release — обязательны. Проверку выполняет не�
    mkdir -p openspec/changes/<change>/feedback/iter-01
    cp .agents/skills/feedback-loop/templates/ledger.md openspec/changes/<change>/feedback/ledger.md
    ```
-3. Скопируйте шаблоны шагов в каталог итерации:
+3. Скопируйте шаблон **только текущего шага** в каталог итерации (не все
+   сразу — валидатор воспринимает незаполненный шаблон как draft и не
+   проверяет его, но копия следующего шага нужна лишь когда вы к нему
+   перешли):
    ```sh
    cp .agents/skills/feedback-loop/templates/00-frame.md openspec/changes/<change>/feedback/iter-01/00-frame.md
    ```
