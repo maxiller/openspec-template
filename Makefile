@@ -3,10 +3,10 @@
 PYTHON ?= python3
 OPENSPEC ?= openspec
 
-.PHONY: check test example report openspec hooks verify
+.PHONY: check test example report openspec hooks verify smoke
 
 # One command to run every repository check.
-check: test example report openspec
+check: test example report openspec smoke
 
 # Unit tests for the validator and the metrics report.
 test:
@@ -23,6 +23,11 @@ report:
 # Validate every active change (non-final); same check as CI and pre-commit.
 verify:
 	$(PYTHON) scripts/verify-feedback.py --all
+
+# Live gate smoke test: a fresh change with copied templates must walk the
+# gates without the placeholder deadlock (worst case: all templates at once).
+smoke:
+	sh scripts/smoke-gates.sh
 
 # Install the feedback-loop pre-commit hook in this clone.
 hooks:

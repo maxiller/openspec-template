@@ -133,7 +133,8 @@ Verify-субагент получает Build только как артефа�
 
 ## Проверки
 
-- `make check` — все проверки одной командой (тесты, эталонный цикл, отчёт, OpenSpec).
+- `make check` — все проверки одной командой (тесты, эталонный цикл, отчёт,
+  OpenSpec, smoke гейтов пресного изменения).
 - `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
 - `python3 scripts/verify-feedback.py --change <change> --gate <step>` — гейт шага.
 - `python3 scripts/verify-feedback.py --all` — в CI и в `pre-commit`; изменение

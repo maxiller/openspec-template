@@ -42,6 +42,9 @@ jobs:
       - name: Validate active feedback
         run: python3 scripts/verify-feedback.py --all
 
+      - name: Smoke test fresh change gates
+        run: sh scripts/smoke-gates.sh
+
       - name: Simulate init
         run: |
           openspec init --tools none --no-animation
