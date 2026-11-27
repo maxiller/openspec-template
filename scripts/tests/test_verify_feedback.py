@@ -296,7 +296,10 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.replace("iter-01/00-frame.md", "status: complete", "status: draft")
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback)
-        self.assert_error(result, "frame не complete")
+        # GAP-2: apply runs the full frame gate, so it reports both the
+        # incomplete frame and the downstream order violations it causes.
+        self.assert_error(result, "гейт frame: шаг не complete")
+        self.assert_error(result, "шаг plan завершён раньше предыдущего")
 
     def test_apply_gate_rejects_missing_feedback(self) -> None:
         result = verify_feedback.Result()
@@ -319,6 +322,95 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
         self.assertEqual(result.errors, [])
+
+    def test_fresh_templates_do_not_deadlock_the_cycle(self) -> None:
+        # GAP-1 regression: all step templates copied at once (the worst
+        # case), only frame and ledger filled — the frame gate and --all
+        # must pass with warnings instead of a burst of placeholder errors.
+        templates = ROOT / ".agents" / "skills" / "feedback-loop" / "templates"
+        change_dir = self.root / "changes" / "demo"
+        iteration = change_dir / "feedback" / "iter-01"
+        iteration.mkdir(parents=True)
+        for name in (
+            "00-frame.md",
+            "10-plan.md",
+            "20-build.md",
+            "30-verify.md",
+            "40-learn.md",
+        ):
+            shutil.copy(templates / name, iteration / name)
+        shutil.copy(templates / "ledger.md", change_dir / "feedback" / "ledger.md")
+
+        frame = (iteration / "00-frame.md").read_text(encoding="utf-8")
+        frame = frame.replace("iteration: <NN>", "iteration: 1")
+        frame = frame.replace("change: <change>", "change: demo")
+        frame = frame.replace("author: <name>", "author: PO")
+        frame = frame.replace("status: draft", "status: complete")
+        frame = frame.replace("- [ ] ", "- [x] ")
+        frame = frame.replace(
+            "| T-001 |  |  | open |  |",
+            "| T-001 | Сформулировать проблему | PO | done | проблема описана |",
+        )
+        frame = frame.replace(
+            "| D-001 |  |  |  | proposed |",
+            "| D-001 | Ограничить scope | мотивация | альтернатива | accepted |",
+        )
+        frame = frame.replace(
+            "| R-001 |  |  |  |  |  | open |",
+            "| R-001 | Размытие scope | низкая | среднее | чек-лист | PO | mitigated |",
+        )
+        (iteration / "00-frame.md").write_text(frame, encoding="utf-8")
+
+        ledger = (change_dir / "feedback" / "ledger.md").read_text(encoding="utf-8")
+        ledger = ledger.replace(
+            "| T-001 | 1 |  |  | open |  |  |  |  |",
+            "| T-001 | 1 | Сформулировать проблему | PO | done | frame | проблема описана |  |  |",
+        )
+        ledger = ledger.replace(
+            "| D-001 | 1 |  |  |  | proposed |  |  |  |",
+            "| D-001 | 1 | Ограничить scope | мотивация | альтернатива | accepted | frame | 2026-11-27 |  |",
+        )
+        ledger = ledger.replace(
+            "| R-001 | 1 |  |  |  |  |  | open |  |",
+            "| R-001 | 1 | Размытие scope | низкая | среднее | чек-лист | PO | mitigated | frame |",
+        )
+        (change_dir / "feedback" / "ledger.md").write_text(ledger, encoding="utf-8")
+
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(
+            result, change_dir / "feedback", "frame", change_dir
+        )
+        self.assertEqual(result.errors, [])
+        self.assert_warning(result, "шаблон шага скопирован, но не заполнен")
+
+        # The lenient --all run (pre-commit) must not fail either.
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", False, change_dir, lenient=True
+        )
+        self.assertEqual(result.errors, [])
+
+    def test_apply_gate_is_not_greener_than_frame(self) -> None:
+        # GAP-2 regression: a frame that is complete in name only (template
+        # content, placeholders in frontmatter) fails the frame gate — and
+        # the apply gate must fail on the same content, not pass it.
+        templates = ROOT / ".agents" / "skills" / "feedback-loop" / "templates"
+        text = (templates / "00-frame.md").read_text(encoding="utf-8")
+        text = text.replace("status: draft", "status: complete")
+        (self.feedback / "iter-01" / "00-frame.md").write_text(text, encoding="utf-8")
+
+        frame_result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(frame_result, self.feedback, "frame", None)
+        self.assertNotEqual(frame_result.errors, [])
+
+        apply_result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(apply_result, self.feedback)
+        self.assertNotEqual(apply_result.errors, [])
+        # Apply must fail on the same content errors the frame gate reports.
+        self.assertTrue(
+            set(frame_result.errors) & set(apply_result.errors),
+            f"apply не повторила ошибки frame: {apply_result.errors}",
+        )
 
     def test_gate_step_requires_completed_step(self) -> None:
         result = verify_feedback.Result()

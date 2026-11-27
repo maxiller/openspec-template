@@ -273,6 +273,23 @@ def is_placeholder(value: str) -> bool:
     return bool(re.match(r"^(нет|no|none)\b", text))
 
 
+TEMPLATE_PLACEHOLDER_RE = re.compile(r"<[^>\n]+>")
+
+
+def is_unfilled_template(frontmatter: dict[str, str]) -> bool:
+    """True when a step artifact still carries template placeholders.
+
+    A freshly copied template has ``iteration: <NN>``, ``change: <change>``,
+    ``author: <name>`` in its frontmatter. Such a file is a not-yet-started
+    draft: the only actionable gate message is "шаг не complete", and a burst
+    of placeholder errors would only hide it (the GAP-1 deadlock).
+    """
+    return any(
+        TEMPLATE_PLACEHOLDER_RE.search(frontmatter.get(key, ""))
+        for key in ("step", "iteration", "change", "author", "verifier", "facilitator")
+    )
+
+
 def unchecked_items(lines: list[str]) -> list[str]:
     """Return checkbox texts that are still open (``[ ]``)."""
     items: list[str] = []
@@ -547,6 +564,17 @@ def validate_step(
     sections = parse_sections(text)
 
     status = frontmatter.get("status", "").strip().lower()
+    if not final and status == "draft" and is_unfilled_template(frontmatter):
+        # A freshly copied step template: warn and stop. The step gate's own
+        # "шаг не complete" is the actionable message; placeholder noise
+        # (iteration <NN>, change <change>, sample done rows) would hide it.
+        result.warning(
+            path,
+            "шаблон шага скопирован, но не заполнен: заполните frontmatter "
+            "(iteration, change, author) и секции; гейт проверит шаг после "
+            "status: complete",
+        )
+        return frontmatter, {}
     if status not in STEP_STATUSES:
         result.error(path, f"недопустимый или отсутствующий status: «{status}»")
     role = frontmatter.get("role", "").strip()
@@ -632,7 +660,10 @@ def validate_step(
         )
         rows["trace"] = trace
 
-    if spec["id"] == "build" and "Задачи" in sections:
+    if spec["id"] == "build" and strict and "Задачи" in sections:
+        # Done-row evidence/commit checks are meaningful only for a finished
+        # (or final) build: a draft may still carry the template's sample
+        # "done" row (GAP-1).
         parsed = parse_table(sections["Задачи"])
         if parsed is None:
             result.error(path, "секция «Задачи»: таблица не найдена")
@@ -933,13 +964,17 @@ def validate_feedback(
             rows_by_step[spec["id"]] = rows
             status = frontmatter.get("status", "").lower()
             statuses.append((spec["id"], status, path))
-            all_step_ids.update(collect_ids({spec["id"]: rows}))
-            step_input_ids = [
-                f"{kind}-{number}"
-                for row in rows.get("inputs", [])
-                for kind, number in ID_RE.findall(row.get("ID", ""))
-            ]
-            input_ids.update(step_input_ids)
+            # Reconcile IDs only for finished steps: a draft may still carry
+            # example rows from the template (phantom T-/D-/R- IDs, GAP-1).
+            step_input_ids: list[str] = []
+            if final or status == "complete":
+                all_step_ids.update(collect_ids({spec["id"]: rows}))
+                step_input_ids = [
+                    f"{kind}-{number}"
+                    for row in rows.get("inputs", [])
+                    for kind, number in ID_RE.findall(row.get("ID", ""))
+                ]
+                input_ids.update(step_input_ids)
             if spec["id"] != "frame" and status == "complete" and not step_input_ids:
                 result.error(
                     path,
@@ -957,7 +992,13 @@ def validate_feedback(
         build = directory / "20-build.md"
         verify = directory / "30-verify.md"
         plan = directory / "10-plan.md"
-        if build.is_file() and verify.is_file():
+        status_by_id = {step: st for step, st, _ in statuses}
+        # Independence matters once the verification claims to be finished;
+        # a draft verify with placeholder frontmatter must not trigger the
+        # author/verifier equality check (GAP-1).
+        if build.is_file() and verify.is_file() and (
+            final or status_by_id.get("verify") == "complete"
+        ):
             verify_text = verify.read_text(encoding="utf-8")
             author = parse_frontmatter(build.read_text(encoding="utf-8")).get("author", "").strip()
             verifier = parse_frontmatter(verify_text).get("verifier", "").strip()
@@ -995,7 +1036,6 @@ def validate_feedback(
                         )
 
         frame = directory / "00-frame.md"
-        status_by_id = {step: status for step, status, _ in statuses}
         if frame.is_file() and verify.is_file() and (
             final or status_by_id.get("verify") == "complete"
         ):
@@ -1130,7 +1170,10 @@ def validate_tasks_reconciliation(
     final: bool,
 ) -> None:
     """Reconcile OpenSpec tasks.md with the feedback ledger (two state models)."""
-    if change_dir is None:
+    if change_dir is None or is_archived(change_dir):
+        # Archived cycles are historical data: their tasks.md may legitimately
+        # be finer-grained than the ledger (several subtasks per ledger task),
+        # so the count reconciliation is noise there.
         return
     parsed = parse_tasks_md(change_dir / "tasks.md")
     if parsed is None:
@@ -1202,9 +1245,12 @@ def validate_gate_apply(
 
     Openspec 2.1.1 has no ``openspec apply`` command (implementation follows
     ``tasks.md`` manually), so this gate guards the start of implementation.
-    Besides the feedback artifact, a change must be structurally valid for the
-    stock CLI: a non-trivial proposal and either a spec delta or an explicit
-    ``skip_specs: true`` marker. A valid trivial waiver replaces the full cycle.
+    The full frame gate runs first (``validate_gate_step`` with ``frame``), so
+    apply can never be greener than the frame gate: a frame that is complete
+    in name only fails here too. Besides the feedback artifact, a change must
+    be structurally valid for the stock CLI: a non-trivial proposal and either
+    a spec delta or an explicit ``skip_specs: true`` marker. A valid trivial
+    waiver replaces the full cycle.
     """
     if not feedback.is_dir():
         result.error(
@@ -1220,21 +1266,11 @@ def validate_gate_apply(
         if validate_waiver(result, waiver_path, change_dir):
             _validate_waiver_ledger(result, feedback, final=False)
         return
-    # Cycle path: check the ledger structure (sections, IDs, statuses), not
-    # just the file's existence. final=False: the cycle has only just started.
-    validate_ledger(result, feedback / "ledger.md", final=False)
-    iterations = iteration_dirs(feedback)
-    if not iterations:
-        result.error(feedback, "нет ни одной итерации iter-NN: создайте 00-frame.md")
-        return
-    _, latest = iterations[-1]
-    frame = latest / "00-frame.md"
-    if not frame.is_file():
-        result.error(frame, "нет 00-frame.md: frame должен предшествовать apply")
-        return
-    status = parse_frontmatter(frame.read_text(encoding="utf-8")).get("status", "").strip().lower()
-    if status != "complete":
-        result.error(frame, "frame не complete: завершите frame до apply")
+    # Cycle path: apply must never be greener than the frame gate (GAP-2),
+    # so run the full frame gate — artifact validation with draft tolerance
+    # plus the frame-complete requirement. This subsumes the ledger structure
+    # check and the iteration/frame presence checks.
+    validate_gate_step(result, feedback, "frame", change_dir)
 
     if change_dir is None or is_archived(change_dir):
         return
