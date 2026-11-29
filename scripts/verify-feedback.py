@@ -1379,28 +1379,39 @@ def validate_feedback(
     validate_tasks_reconciliation(result, feedback, change_dir, ledger_statuses, final)
 
 
+STEP_ARTIFACT_RE = re.compile(r"feedback/iter-\d+/\d{2}-(frame|plan|build|verify|learn)\.md$")
+
+
 def validate_consumes(
     result: Result,
     path: Path,
     frontmatter: dict[str, str],
     change_dir: Path,
 ) -> None:
-    """Warn about ``consumes:`` paths that no longer resolve.
+    """Warn about ``consumes:`` paths that do not resolve.
 
-    After archiving, the change directory moves under ``changes/archive/``, so
-    absolute ``openspec/changes/<change>/...`` paths become stale. This is
-    historical trace data and must not fail the run: archived changes are
-    skipped, active ones get a warning.
+    Two different causes get two different messages, because they call for
+    different reactions: a step artifact that does not exist yet is expected
+    until that step starts, while any other missing path is a broken link.
+    Archived cycles are not checked at all (their paths are historical data).
     """
     text = path.read_text(encoding="utf-8")
     for consumed in parse_consumes(text):
-        if "<" in consumed or consumed.endswith("/"):
+        if TEMPLATE_PLACEHOLDER_RE.search(consumed) or consumed.endswith("/"):
             continue
-        if not (change_dir / consumed).exists() and not Path(consumed).exists():
+        if (change_dir / consumed).exists() or Path(consumed).exists():
+            continue
+        if STEP_ARTIFACT_RE.search(consumed):
             result.warning(
                 path,
-                f"consumes указывает на отсутствующий файл «{consumed}»"
-                " (пути устаревают после архива)",
+                f"consumes указывает на ещё не созданный артефакт шага «{consumed}»"
+                " — это ожидаемо, пока шаг не начат",
+            )
+        else:
+            result.warning(
+                path,
+                f"consumes указывает на путь, который не разрешается в этом"
+                f" изменении: «{consumed}»",
             )
 
 

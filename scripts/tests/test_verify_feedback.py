@@ -152,6 +152,26 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate(change_dir=change_dir)
         self.assert_error(result, "нельзя применять при изменённых specs")
 
+    def test_consumes_distinguishes_missing_step_artifact(self) -> None:
+        # F12: two causes, two messages.
+        change_dir = self.root / "change"
+        change_dir.mkdir()
+        artifact = change_dir / "10-plan.md"
+        artifact.write_text(
+            "---\nstep: plan\nconsumes:\n"
+            "  - feedback/iter-01/20-build.md\n"
+            "  - design.md\n---\n",
+            encoding="utf-8",
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_consumes(
+            result, artifact, {}, change_dir
+        )
+        messages = "\n".join(result.warnings)
+        self.assertIn("ещё не созданный артефакт шага", messages)
+        self.assertIn("не разрешается в этом изменении", messages)
+        self.assertNotIn("устаревают после архива", messages)
+
     def test_commit_ref_rejects_hex_substring(self) -> None:
         # F14: a hex-looking fragment inside a sentence is not a reference.
         self.assertFalse(verify_feedback.is_commit_ref("нет коммита 1234567"))
