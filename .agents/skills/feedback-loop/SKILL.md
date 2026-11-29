@@ -33,6 +33,24 @@ design/tasks, гейт plan — 20-build.
 scripts/archive-change.sh <change>` после гейта archive. Прямой `openspec
 archive` гейт обходит и в процессе не используется.
 
+## Intake: от согласованной идеи до готового Frame
+
+Четыре шага, без которых цикл не начинается (исполняет владелец продукта,
+product-owner):
+
+1. `openspec new change <name>` — создаёт каталог с `.openspec.yaml`; ничего
+   больше команда не делает.
+2. `proposal.md` пишет владелец продукта: проблема и доказательства в `## Why`,
+   изменения в `## What Changes`, затронутые capabilities, non-goals, impact.
+   Черновик от `/openspec-propose` годится: доработка — на шаге Frame.
+3. Дельты `specs/<capability>/spec.md` — тоже владелец продукта: требование и
+   минимум один сценарий на требование.
+4. `python3 scripts/verify-feedback.py --change <change> --gate frame` — вход в
+   цикл; только после него начинается шаг Plan.
+
+Если идея еще не согласована, шагов 1–4 нет: сначала обсуждение и критерии
+приёмки, затем intake. Не начинайте с `design.md` или с кода.
+
 ## Куда писать
 
 - `openspec/changes/<change>/feedback/`. Feedback привязан к изменению;

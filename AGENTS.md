@@ -28,6 +28,7 @@ verify → learn. Артефакт каждого шага — вход для �
 
 | Шаг | OpenSpec-механика | Роль |
 | --- | --- | --- |
+| Intake | `openspec new change`, proposal, specs | `product-owner` |
 | Frame | proposal, specs | `product-owner` |
 | Plan | design, tasks | `developer` |
 | Build | реализация, коммиты | `developer` |
@@ -38,6 +39,14 @@ verify → learn. Артефакт каждого шага — вход для �
 `feedback/ledger.md`. Перед шагом прочитайте чартер роли в `.agents/agents/`.
 Шаблоны артефактов и инструкции по запуску — в
 `.agents/skills/feedback-loop/`.
+
+### Intake
+
+До Frame изменение нужно завести: `openspec new change <name>` → `proposal.md`
+(владелец продукта) → дельты `specs/<capability>/spec.md` (владелец продукта) →
+`--gate frame`. Подробнее — секция «Intake» в
+`.agents/skills/feedback-loop/SKILL.md`. Черновик от `/openspec-propose`
+допустим и дорабатывается на Frame.
 
 ### Поэтапное владение
 

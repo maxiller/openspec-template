@@ -23,6 +23,50 @@ if [ ! -f "$config" ]; then
   exit 1
 fi
 
+# Static part: a plain scalar (list item or mapping value) that contains a
+# colon followed by a space is parsed as a mapping, so the whole list is
+# dropped by the CLI. This is cheap and covers rules.* and guidance alike.
+if ! python3 - "$config" <<'PY'
+import re
+import sys
+
+config = sys.argv[1]
+problems = []
+for number, line in enumerate(open(config, encoding="utf-8").read().splitlines(), 1):
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    if stripped.startswith("- "):
+        value = stripped[2:]
+        if value.startswith(('"', "'")):
+            continue
+        if ": " in value or value.endswith(":"):
+            problems.append((number, stripped))
+    elif re.match(r"^[a-zA-Z][^:]*: [^\s>|\[]", stripped):
+        # A mapping value starting with a scalar is fine; only a second
+        # colon-space inside an unquoted value is suspicious.
+        head, _, rest = stripped.partition(": ")
+        if ": " in rest and not rest.startswith(('"', "'")):
+            problems.append((number, stripped))
+
+if problems:
+    for number, line in problems:
+        print(
+            f"check-config-injection: line {number}: an unquoted value contains "
+            f"\": \" and will be parsed as a mapping:\n  {line}",
+            file=sys.stderr,
+        )
+    print(
+        "check-config-injection: quote such values in double quotes; "
+        "otherwise the CLI drops the whole list silently",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
+then
+  exit 1
+fi
+
 openspec_bin="${OPENSPEC:-}"
 if [ -z "$openspec_bin" ]; then
   if command -v openspec >/dev/null 2>&1; then
