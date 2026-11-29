@@ -38,6 +38,7 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 STEP_SPECS = [
@@ -114,6 +115,12 @@ STEP_STATUSES = {"draft", "in_progress", "complete", "blocked"}
 TASK_STATUSES = {"open", "in_progress", "done", "deferred", "cancelled"}
 DECISION_STATUSES = {"proposed", "accepted", "superseded"}
 RISK_STATUSES = {"open", "mitigated", "accepted", "closed"}
+# Multi-stage verification: fixed stage ids and allowed verdicts (opt-in per
+# change via ``x-verify-stages`` in .openspec.yaml).
+STAGE_IDS = ("spec", "code", "security", "qa")
+STAGE_VERDICTS = {"pass", "skip", "fail"}
+STAGES_SECTION = "Стадии проверки"
+STAGES_REQUIRED = {"Стадия", "Роль", "Вердикт", "Доказательство"}
 ID_RE = re.compile(r"\b([TDR])-(\d{3,})\b")
 AC_ID_RE = re.compile(r"\b(AC-\d{1,4})\b", re.IGNORECASE)
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
@@ -121,6 +128,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DECISION_ID_RE = re.compile(r"^D-\d{3,}$")
 WAIVER_REASON_MIN_LENGTH = 20
 BUILD_EVIDENCE_MIN_LENGTH = 8
+STAGE_EVIDENCE_MIN_LENGTH = BUILD_EVIDENCE_MIN_LENGTH
 # A row whose primary/descriptive cell is one of these is an explicit "none".
 PLACEHOLDER_TOKENS = {"", "—", "–", "-", "нет", "no", "none", "n/a", "na", "tbd", "тбд", "null"}
 # Which column decides whether a table row is real or an explicit "none" row.
@@ -212,6 +220,38 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             key, value = line.split(":", 1)
             data[key.strip()] = value.strip().strip('"').strip("'")
     return data
+
+
+def parse_timestamp(value: str) -> datetime | None:
+    """Parse an ISO 8601 date/date-time into an aware UTC datetime.
+
+    ``YYYY-MM-DD`` means midnight UTC; a naive date-time is treated as UTC. A
+    trailing ``Z`` is normalized to ``+00:00`` because ``datetime.fromisoformat``
+    accepts the latter on Python 3.9. Returns ``None`` for an invalid value.
+    """
+    text = value.strip()
+    if not text:
+        return None
+    if text[-1] in {"Z", "z"}:
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def validate_updated(result: Result, path: Path, frontmatter: dict[str, str]) -> None:
+    """Report an ``updated`` value that is not ISO 8601 (missing is allowed)."""
+    raw = frontmatter.get("updated", "").strip()
+    if raw and parse_timestamp(raw) is None:
+        result.error(
+            path,
+            f"updated «{raw}» не является ISO 8601 датой/временем"
+            " (например 2026-11-29T14:00Z)",
+        )
 
 
 def parse_sections(text: str) -> dict[str, list[str]]:
@@ -379,6 +419,102 @@ def change_skip_specs(change_dir: Path | None) -> bool:
         if re.match(r"^\s*skip_specs:\s*true\s*$", line, re.IGNORECASE):
             return True
     return False
+
+
+def change_verify_stages(change_dir: Path | None) -> tuple[str, ...]:
+    """Declared verification stages from ``.openspec.yaml`` (may be empty).
+
+    The canonical key is ``x-verify-stages``: stock ``openspec validate`` warns
+    about unrecognized keys and recommends the ``x-`` prefix for tool metadata.
+    The bare ``verify_stages`` alias is accepted for readability.
+    """
+    if change_dir is None:
+        return ()
+    metadata = change_dir / ".openspec.yaml"
+    if not metadata.is_file():
+        return ()
+    stages: list[str] = []
+    collecting = False
+    for line in metadata.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\s*(?:x-)?verify[-_]stages:\s*$", line):
+            collecting = True
+            continue
+        if collecting:
+            match = re.match(r"^\s*-\s*(.+?)\s*$", line)
+            if match:
+                stages.append(match.group(1).strip().strip('"').strip("'"))
+            elif line.strip() and not line.startswith((" ", "\t")):
+                collecting = False
+    return tuple(dict.fromkeys(stages))
+
+
+def validate_stage_config(
+    result: Result, change_dir: Path | None, stages: tuple[str, ...]
+) -> None:
+    """Reject declared stage ids outside the fixed vocabulary."""
+    if change_dir is None:
+        return
+    for stage in stages:
+        if stage.lower() not in STAGE_IDS:
+            result.error(
+                change_dir / ".openspec.yaml",
+                f"неизвестная стадия «{stage}» (допустимо: {', '.join(STAGE_IDS)})",
+            )
+
+
+def validate_freshness(
+    result: Result, directory: Path, change_dir: Path | None
+) -> None:
+    """Reject a completed verify that is older than the artifacts it verifies.
+
+    Only active changes are checked: archived cycles and the reference example
+    (``--path``) are historical data. A missing ``updated`` is a warning, so
+    cycles created before this field existed stay valid.
+    """
+    if change_dir is None or is_archived(change_dir):
+        return
+
+    def frontmatter(name: str) -> dict[str, str]:
+        path = directory / name
+        if not path.is_file():
+            return {}
+        return parse_frontmatter(path.read_text(encoding="utf-8"))
+
+    verify = directory / "30-verify.md"
+    verify_fm = frontmatter("30-verify.md")
+    if verify_fm.get("status", "").strip().lower() != "complete":
+        return
+    raw_verify = verify_fm.get("updated", "").strip()
+    verify_at = parse_timestamp(raw_verify)
+    if verify_at is None:
+        result.warning(
+            verify,
+            "у завершённого verify нет updated: свежесть относительно предыдущих"
+            " шагов не проверена",
+        )
+        return
+    for name in ("00-frame.md", "10-plan.md", "20-build.md"):
+        earlier = frontmatter(name)
+        if earlier.get("status", "").strip().lower() != "complete":
+            continue
+        raw = earlier.get("updated", "").strip()
+        if not raw:
+            result.warning(
+                directory / name,
+                f"у шага {name} нет updated — свежесть относительно verify"
+                " не проверена",
+            )
+            continue
+        earlier_at = parse_timestamp(raw)
+        if earlier_at is None:
+            # The format error is reported by validate_step already.
+            continue
+        if earlier_at > verify_at:
+            result.error(
+                verify,
+                f"verify устарел: {name} обновлён позже ({raw} > {raw_verify})"
+                " — перезапустите verify",
+            )
 
 
 def validate_coverage(
@@ -549,6 +685,113 @@ def validate_status(
             )
 
 
+def validate_stage_table(
+    result: Result,
+    path: Path,
+    lines: list[str],
+    strict: bool,
+    declared: tuple[str, ...],
+) -> None:
+    """Validate the optional ``## Стадии проверки`` table.
+
+    Declared stages (``x-verify-stages``) must all be present; verdicts are
+    ``pass``/``skip``/``fail``; ``fail`` is a blocker, ``pass`` needs evidence
+    and ``skip`` needs a substantive reason. Undeclared extra stages are a
+    warning, because the section may be used without a declaration.
+    """
+    parsed = parse_table(lines)
+    if parsed is None:
+        result.error(path, f"секция «{STAGES_SECTION}»: таблица не найдена")
+        return
+    header, rows = parsed
+    missing = STAGES_REQUIRED - set(header)
+    if missing:
+        result.error(
+            path,
+            f"секция «{STAGES_SECTION}»: нет колонок {', '.join(sorted(missing))}",
+        )
+    index = {name: header.index(name) for name in STAGES_REQUIRED if name in header}
+    stage_index = index.get("Стадия")
+    verdict_index = index.get("Вердикт")
+    evidence_index = index.get("Доказательство")
+
+    seen: list[str] = []
+    for row in non_empty_rows(rows):
+        stage = row_value(row, stage_index).strip()
+        if is_placeholder(stage):
+            continue
+        stage_id = stage.lower()
+        verdict = row_value(row, verdict_index).strip().lower()
+        evidence = row_value(row, evidence_index).strip()
+        seen.append(stage_id)
+        if strict:
+            for name, value in (
+                ("Роль", row_value(row, index.get("Роль"))),
+                ("Вердикт", verdict),
+                ("Доказательство", evidence),
+            ):
+                if not value:
+                    result.error(
+                        path,
+                        f"секция «{STAGES_SECTION}», стадия «{stage}»: "
+                        f"пустое поле «{name}»",
+                    )
+        if verdict and verdict not in STAGE_VERDICTS:
+            result.error(
+                path,
+                f"секция «{STAGES_SECTION}», стадия «{stage}»: "
+                f"недопустимый вердикт «{verdict}» (pass|skip|fail)",
+            )
+        if verdict == "fail":
+            result.error(
+                path,
+                f"секция «{STAGES_SECTION}», стадия «{stage}»: fail — блокер",
+            )
+        elif verdict == "skip" and not is_substantive(
+            evidence, min_length=STAGE_EVIDENCE_MIN_LENGTH
+        ):
+            result.error(
+                path,
+                f"секция «{STAGES_SECTION}», стадия «{stage}»: "
+                "обоснуйте skip содержательной причиной",
+            )
+        elif verdict == "pass" and not is_substantive(
+            evidence, min_length=STAGE_EVIDENCE_MIN_LENGTH
+        ):
+            result.error(
+                path,
+                f"секция «{STAGES_SECTION}», стадия «{stage}»: "
+                "укажите доказательство стадии",
+            )
+
+    for stage_id in dict.fromkeys(seen):
+        if seen.count(stage_id) > 1:
+            result.error(
+                path,
+                f"секция «{STAGES_SECTION}»: дубликат стадии «{stage_id}»",
+            )
+
+    declared_ids = [stage.lower() for stage in declared]
+    if declared_ids:
+        for stage_id in declared_ids:
+            if stage_id in seen:
+                continue
+            message = (
+                f"секция «{STAGES_SECTION}»: нет объявленной стадии «{stage_id}»"
+            )
+            if strict:
+                result.error(path, message)
+            else:
+                result.warning(path, message)
+        for stage_id in dict.fromkeys(seen):
+            if stage_id not in declared_ids:
+                result.warning(
+                    path,
+                    f"секция «{STAGES_SECTION}»: стадия «{stage_id}» вне"
+                    " объявленного списка x-verify-stages",
+                )
+
+
 def validate_step(
     result: Result,
     path: Path,
@@ -556,6 +799,7 @@ def validate_step(
     final: bool,
     iteration: int | None,
     change_name: str | None = None,
+    stages: tuple[str, ...] = (),
 ) -> tuple[dict[str, str], dict[str, list[dict[str, str]]]]:
     text = path.read_text(encoding="utf-8")
     frontmatter = parse_frontmatter(text)
@@ -575,6 +819,7 @@ def validate_step(
             "status: complete",
         )
         return frontmatter, {}
+    validate_updated(result, path, frontmatter)
     if status not in STEP_STATUSES:
         result.error(path, f"недопустимый или отсутствующий status: «{status}»")
     role = frontmatter.get("role", "").strip()
@@ -612,6 +857,16 @@ def validate_step(
 
     strict = final or status == "complete"
     rows: dict[str, list[dict[str, str]]] = {}
+
+    if spec["id"] == "verify":
+        stage_lines = sections.get(STAGES_SECTION)
+        if stages and stage_lines is None and strict:
+            result.error(
+                path,
+                f"объявлены x-verify-stages, но нет секции «{STAGES_SECTION}»",
+            )
+        if stage_lines is not None:
+            validate_stage_table(result, path, stage_lines, strict, stages)
 
     if spec["id"] == "build" and strict:
         author = frontmatter.get("author", "").strip()
@@ -946,6 +1201,13 @@ def validate_feedback(
     input_ids: set[str] = set()
     statuses_by_iteration: dict[int, list[tuple[str, str, Path]]] = {}
     change_name = change_name_of(change_dir)
+    stages = (
+        ()
+        if change_dir is None or is_archived(change_dir)
+        else change_verify_stages(change_dir)
+    )
+    if stages:
+        validate_stage_config(result, change_dir, stages)
     for iteration, directory in iterations:
         statuses: list[tuple[str, str, Path]] = []
         rows_by_step: dict[str, dict[str, list[dict[str, str]]]] = {}
@@ -959,7 +1221,7 @@ def validate_feedback(
                 statuses.append((spec["id"], "missing", path))
                 continue
             frontmatter, rows = validate_step(
-                result, path, spec, final, iteration, change_name=change_name
+                result, path, spec, final, iteration, change_name=change_name, stages=stages
             )
             rows_by_step[spec["id"]] = rows
             status = frontmatter.get("status", "").lower()
@@ -988,6 +1250,7 @@ def validate_feedback(
             ):
                 validate_consumes(result, path, frontmatter, change_dir)
         statuses_by_iteration[iteration] = statuses
+        validate_freshness(result, directory, change_dir)
 
         build = directory / "20-build.md"
         verify = directory / "30-verify.md"

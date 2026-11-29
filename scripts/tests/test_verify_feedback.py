@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,13 @@ class FeedbackValidatorTests(unittest.TestCase):
     def validate(self, final: bool = True, change_dir: Path | None = None):
         result = verify_feedback.Result()
         verify_feedback.validate_feedback(result, self.feedback, final, change_dir)
+        return result
+
+    def validate_change(self, change_dir: Path, final: bool = True):
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", final, change_dir
+        )
         return result
 
     def assert_error(self, result, fragment: str) -> None:
@@ -651,6 +659,196 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate()
         self.assert_error(result, "ID без описания")
 
+    # --- gate-freshness (AC-1…AC-4) -------------------------------------
+
+    def stamp(self, change_dir: Path, relative: str, value: str) -> None:
+        path = change_dir / "feedback" / relative
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"^updated:.*$", text, re.MULTILINE):
+            text = re.sub(
+                r"^updated:.*$", f"updated: {value}", text, count=1, flags=re.MULTILINE
+            )
+        else:
+            text = text.replace(
+                "status: complete", f"updated: {value}\nstatus: complete", 1
+            )
+        path.write_text(text, encoding="utf-8")
+
+    def clear_updated(self, change_dir: Path, relative: str) -> None:
+        path = change_dir / "feedback" / relative
+        text = re.sub(
+            r"^updated:.*\n", "", path.read_text(encoding="utf-8"), count=1, flags=re.MULTILINE
+        )
+        path.write_text(text, encoding="utf-8")
+
+    def strip_section(self, text: str, title: str) -> str:
+        pattern = re.compile(
+            rf"^## {re.escape(title)}\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL
+        )
+        return pattern.sub("", text)
+
+    def test_stale_verify_is_rejected(self) -> None:
+        # AC-1: build updated after verify → error naming the artifact.
+        change_dir = self.change_fixture()
+        self.stamp(change_dir, "iter-01/20-build.md", "2026-11-29T12:00:00Z")
+        self.stamp(change_dir, "iter-01/30-verify.md", "2026-11-29T10:00:00Z")
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "verify устарел")
+        self.assert_error(result, "20-build.md обновлён позже")
+
+    def test_fresh_verify_is_accepted(self) -> None:
+        change_dir = self.change_fixture()
+        self.stamp(change_dir, "iter-01/20-build.md", "2026-11-29T10:00:00Z")
+        self.stamp(change_dir, "iter-01/30-verify.md", "2026-11-29T12:00:00Z")
+        result = self.validate_change(change_dir)
+        self.assertEqual(result.errors, [])
+
+    def test_invalid_updated_is_rejected(self) -> None:
+        # AC-2: a non-ISO value is a format error.
+        change_dir = self.change_fixture()
+        self.stamp(change_dir, "iter-01/30-verify.md", "вчера")
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "не является ISO 8601")
+
+    def test_missing_updated_is_warning(self) -> None:
+        # AC-3: old cycles without the field stay valid.
+        change_dir = self.change_fixture()
+        self.clear_updated(change_dir, "iter-01/30-verify.md")
+        result = self.validate_change(change_dir)
+        self.assert_warning(result, "нет updated")
+        self.assertEqual(result.errors, [])
+
+    def test_archived_change_is_not_checked_for_freshness(self) -> None:
+        # AC-4: archived cycles are historical data.
+        change_dir = self.root / "archive" / "add-password-reset"
+        shutil.copytree(self.feedback, change_dir / "feedback")
+        self.stamp(change_dir, "iter-01/20-build.md", "2026-11-29T12:00:00Z")
+        self.stamp(change_dir, "iter-01/30-verify.md", "2026-11-29T10:00:00Z")
+        result = self.validate_change(change_dir)
+        self.assertEqual(result.errors, [])
+        self.assertFalse(any("нет updated" in warning for warning in result.warnings))
+
+    # --- verify-stages (AC-5…AC-7) ---------------------------------------
+
+    def stages_fixture(
+        self,
+        rows: list[tuple[str, str, str, str]] | None,
+        declared: list[str] | None = None,
+    ) -> Path:
+        change_dir = self.change_fixture()
+        if declared is not None:
+            lines = ["schema: spec-driven", "x-verify-stages:"]
+            lines.extend(f"  - {stage}" for stage in declared)
+            (change_dir / ".openspec.yaml").write_text(
+                "\n".join(lines) + "\n", encoding="utf-8"
+            )
+        if rows is not None:
+            body = "\n".join(
+                f"| {stage} | {role} | {verdict} | {evidence} |"
+                for stage, role, verdict, evidence in rows
+            )
+            section = (
+                "## Стадии проверки\n\n"
+                "| Стадия | Роль | Вердикт | Доказательство |\n"
+                "| --- | --- | --- | --- |\n"
+                f"{body}\n\n"
+            )
+            path = change_dir / "feedback" / "iter-01" / "30-verify.md"
+            text = self.strip_section(
+                path.read_text(encoding="utf-8"), "Стадии проверки"
+            )
+            text = text.replace("## Учтённые входы", section + "## Учтённые входы", 1)
+            path.write_text(text, encoding="utf-8")
+        elif declared is not None:
+            path = change_dir / "feedback" / "iter-01" / "30-verify.md"
+            path.write_text(
+                self.strip_section(
+                    path.read_text(encoding="utf-8"), "Стадии проверки"
+                ),
+                encoding="utf-8",
+            )
+        return change_dir
+
+    def test_declared_stage_is_required(self) -> None:
+        # AC-5: a declared stage missing from the table is an error.
+        change_dir = self.stages_fixture(
+            rows=[
+                ("spec", "tester", "pass", "трассировка AC-1"),
+                ("qa", "tester", "pass", "make check"),
+            ],
+            declared=["spec", "code", "security", "qa"],
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "нет объявленной стадии «code»")
+        self.assert_error(result, "нет объявленной стадии «security»")
+
+    def test_declared_stages_without_section_are_rejected(self) -> None:
+        # AC-5: the section itself is required when stages are declared.
+        change_dir = self.stages_fixture(rows=None, declared=["spec", "qa"])
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "нет секции «Стадии проверки»")
+
+    def test_duplicate_stage_is_rejected(self) -> None:
+        change_dir = self.stages_fixture(
+            rows=[
+                ("qa", "tester", "pass", "make check"),
+                ("qa", "tester", "pass", "make check again"),
+            ],
+            declared=["qa"],
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "дубликат стадии «qa»")
+
+    def test_failed_stage_is_rejected(self) -> None:
+        # AC-6: a fail verdict is a blocker.
+        change_dir = self.stages_fixture(
+            rows=[("security", "tester", "fail", "найден секрет в коде")],
+            declared=["security"],
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "fail — блокер")
+
+    def test_skip_requires_a_reason(self) -> None:
+        # AC-6: skip without substantive evidence is an error.
+        change_dir = self.stages_fixture(
+            rows=[("qa", "tester", "skip", "")], declared=["qa"]
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "обоснуйте skip")
+
+    def test_pass_requires_evidence(self) -> None:
+        change_dir = self.stages_fixture(
+            rows=[("spec", "tester", "pass", "")], declared=["spec"]
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "укажите доказательство стадии")
+
+    def test_unknown_declared_stage_is_rejected(self) -> None:
+        change_dir = self.stages_fixture(
+            rows=[("perf", "tester", "pass", "замер latency")],
+            declared=["perf"],
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "неизвестная стадия «perf»")
+
+    def test_extra_stage_is_warning_with_declaration(self) -> None:
+        # AC-7: a stage outside the declared list is a warning, not an error.
+        change_dir = self.stages_fixture(
+            rows=[
+                ("spec", "tester", "pass", "трассировка AC-1"),
+                ("code", "tester", "pass", "ревью diff"),
+            ],
+            declared=["spec"],
+        )
+        result = self.validate_change(change_dir)
+        self.assert_warning(result, "вне объявленного списка")
+        self.assertFalse(any("code" in error for error in result.errors))
+
+    def test_stage_section_without_declaration_is_accepted(self) -> None:
+        # AC-7: a cycle with no verify_stages needs no stage section.
+        change_dir = self.change_fixture()
+        result = self.validate_change(change_dir)
+        self.assertEqual(result.errors, [])
 
 
 if __name__ == "__main__":
