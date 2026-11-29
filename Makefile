@@ -45,11 +45,14 @@ hooks:
 	git config core.hooksPath .githooks
 	@echo "core.hooksPath=.githooks";
 
-# OpenSpec-native checks, skipped gracefully when the CLI is absent.
+# OpenSpec-native checks. A failure must fail the run: the previous version
+# chained commands with ';', so only the status of the last one (doctor) was
+# reported and a red validate looked green.
 openspec:
-	@if command -v $(OPENSPEC) >/dev/null 2>&1; then \
-		$(OPENSPEC) validate --all; \
-		$(OPENSPEC) doctor; \
-	else \
+	@if ! command -v $(OPENSPEC) >/dev/null 2>&1; then \
 		echo "openspec CLI not found; skipping OpenSpec checks"; \
-	fi
+		exit 0; \
+	fi; \
+	set -e; \
+	$(OPENSPEC) validate --all --strict; \
+	$(OPENSPEC) doctor
