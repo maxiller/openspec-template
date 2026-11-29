@@ -73,18 +73,17 @@ requiring full-cycle step artifacts. Гейт `apply` не должен треб
 
 ### Requirement: Плейсхолдер шаблона не отбраковывает содержательный текст
 
-Text SHALL be treated as an unfilled template placeholder only when it
-contains a placeholder of the form `<...>` (an opening `<`, 1–80 characters
-without angle brackets or newlines, a closing `>`); a bare `<` or `>` in
-ordinary prose SHALL NOT make the text non-substantive. Текст считается
-незаполненным шаблоном только при наличии плейсхолдера вида `<...>`;
-одиночные `<` или `>` в обычной фразе (сравнение, HTML-фрагмент, докстринг)
-содержательный текст не отбраковывают.
+Text SHALL be an unfilled template placeholder only when the whole value is a
+single angle-bracket token; angle brackets inside a sentence SHALL NOT make the
+text non-substantive. Текст считается незаполненным шаблоном, только если
+значение целиком состоит из одного токена в угловых скобках; угловые скобки
+внутри фразы не отбраковывают содержание.
 
 #### Scenario: сравнение в тексте
 
 - **WHEN** в ячейке доказательства указано «retry < 3 s, timeout > 5 s»;
-- **THEN** текст признаётся содержательным.
+- **THEN** текст признаётся содержательным, даже если в нём несколько пар
+  угловых скобок.
 
 #### Scenario: настоящий плейсхолдер
 
