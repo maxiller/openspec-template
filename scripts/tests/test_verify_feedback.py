@@ -152,6 +152,35 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate(change_dir=change_dir)
         self.assert_error(result, "нельзя применять при изменённых specs")
 
+    def test_commit_ref_rejects_hex_substring(self) -> None:
+        # F14: a hex-looking fragment inside a sentence is not a reference.
+        self.assertFalse(verify_feedback.is_commit_ref("нет коммита 1234567"))
+        self.assertTrue(verify_feedback.is_commit_ref("7cece4d"))
+        self.assertTrue(verify_feedback.is_commit_ref("#42"))
+        self.assertTrue(
+            verify_feedback.is_commit_ref("https://github.com/o/r/pull/7")
+        )
+        self.assertFalse(verify_feedback.is_commit_ref("abc"))
+
+    def test_waiver_ledger_template_rows_do_not_warn(self) -> None:
+        # F14: a trivial change may keep unfilled ledger template rows.
+        self.write_waiver()
+        template = (
+            ROOT / ".agents" / "skills" / "feedback-loop" / "templates" / "ledger.md"
+        ).read_text(encoding="utf-8")
+        template = template.replace(
+            "| D-001 | 1 |  |  |  | proposed |  |  |  |",
+            "| D-001 | 1 | waiver | опечатка | полный цикл | accepted"
+            " | frame | 2026-11-25 |  |",
+        )
+        (self.feedback / "ledger.md").write_text(template, encoding="utf-8")
+        result = self.validate()
+        self.assertEqual(result.errors, [])
+        placeholder_noise = [
+            warning for warning in result.warnings if "ID без описания" in warning
+        ]
+        self.assertEqual(placeholder_noise, [])
+
     def test_waiver_trivial_is_accepted(self) -> None:
         self.write_waiver()
         result = self.validate()

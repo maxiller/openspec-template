@@ -628,6 +628,7 @@ def validate_table(
     strict: bool,
     require_rows: bool = True,
     primary: str | None = None,
+    ignore_placeholder_rows: bool = False,
 ) -> list[dict[str, str]]:
     parsed = parse_table(lines)
     if parsed is None:
@@ -655,6 +656,10 @@ def validate_table(
     for number, row in enumerate(data_rows, start=1):
         if primary_index is not None and is_placeholder(row_value(row, primary_index)):
             saw_placeholder = True
+            if ignore_placeholder_rows:
+                # Waiver mode: an unfilled template row is expected in a
+                # trivial change and must not turn into a warning wall.
+                continue
             if id_index is not None and ID_RE.search(row_value(row, id_index)):
                 message = (
                     f"секция «{section}», строка {number}: ID без описания — "
@@ -1037,17 +1042,19 @@ def is_substantive(text: str, min_length: int = WAIVER_REASON_MIN_LENGTH) -> boo
 
 
 def is_commit_ref(value: str) -> bool:
-    """True for a hex SHA or a PR/commit reference."""
+    """True for a hex SHA or an explicit PR/commit reference.
+
+    A hex-looking substring inside a sentence is not a reference: the cell must
+    be a SHA or carry a recognizable PR/commit marker.
+    """
     text = value.strip().strip("`")
     if SHA_RE.fullmatch(text):
         return True
-    return bool(
-        re.search(r"(?:#[0-9]+|/pull/[0-9]+|/commit/|[0-9a-fA-F]{7,40})", text)
-    )
+    return bool(re.search(r"#[0-9]+|/pull/[0-9]+|/commit/[0-9a-fA-F]{7,40}", text))
 
 
 def validate_ledger(
-    result: Result, path: Path, final: bool
+    result: Result, path: Path, final: bool, tolerate_placeholder_rows: bool = False
 ) -> tuple[set[str], dict[str, str], dict[str, str]]:
     if not path.is_file():
         result.error(path, "ledger.md не найден")
@@ -1069,6 +1076,7 @@ def validate_ledger(
             required,
             final,
             primary=SECTION_PRIMARY.get(section),
+            ignore_placeholder_rows=tolerate_placeholder_rows,
         )
         for number, row in enumerate(rows, start=1):
             match = ID_RE.search(row.get("ID", ""))
@@ -1150,7 +1158,11 @@ def iteration_dirs(feedback: Path) -> list[tuple[int, Path]]:
 def _validate_waiver_ledger(result: Result, feedback: Path, final: bool) -> None:
     waiver_path = feedback / "waiver.md"
     frontmatter = parse_frontmatter(waiver_path.read_text(encoding="utf-8"))
-    _, decisions, _ = validate_ledger(result, feedback / "ledger.md", final)
+    # A trivial change may legitimately keep the ledger's template rows: they
+    # are noise here, not an unfinished full cycle.
+    _, decisions, _ = validate_ledger(
+        result, feedback / "ledger.md", final, tolerate_placeholder_rows=True
+    )
     decision = frontmatter.get("decision", "").strip()
     if decision and DECISION_ID_RE.match(decision):
         if decision not in decisions:

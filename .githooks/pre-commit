@@ -8,8 +8,8 @@
 #
 # Escape hatch for a genuinely trivial documentation commit:
 #   SKIP_FEEDBACK_HOOK=1 git commit ...
-# Prefer a `feedback/waiver.md` instead; the escape hatch is audited in the
-# ledger and should be rare.
+# Prefer a `feedback/waiver.md` instead: the escape hatch is not recorded
+# anywhere and leaves no trace of why the check was skipped.
 set -eu
 
 if [ "${SKIP_FEEDBACK_HOOK:-0}" = "1" ]; then
