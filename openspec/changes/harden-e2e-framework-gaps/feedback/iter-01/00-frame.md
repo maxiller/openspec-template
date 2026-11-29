@@ -5,7 +5,7 @@ change: harden-e2e-framework-gaps
 role: product-owner
 author: PO-Agent
 status: complete
-updated: 2026-11-29T16:00Z
+updated: 2026-11-29T20:00Z
 consumes:
   - proposal.md
   - specs/
@@ -75,8 +75,8 @@ next: 10-plan.md
 
 - [x] AC-1: при условии чистой установки, когда выполняется
   `openspec instructions apply --json` (и `archive`), тогда stderr не содержит
-  `ignoring this operation's guidance`, а `operationGuidance` содержит 7 записей
-  для apply и 4 для archive.
+  `ignoring this operation's guidance`, а `operationGuidance` содержит столько
+  записей, сколько объявлено в конфигурации (ни одна не потеряна).
 - [x] AC-2: при условии строки таблицы с ID, когда описание — «Нет теста на
   пустое имя» или «No retry on timeout», тогда строка считается содержательной,
   а «нет»/«нет задач»/`—` без ID — явной записью отсутствия.
@@ -84,8 +84,8 @@ next: 10-plan.md
   тогда прогон завершается ненулевым кодом, а не зелёным.
 - [x] AC-4: при условии незавершённого цикла, когда запускается
   `scripts/archive-change.sh`, тогда архивация не выполняется; инструкции
-  предписывают только хелпер, а `--all --include-archive --final` входит в
-  `make check` и CI.
+  предписывают только хелпер, а строгая проверка архивов (`--archived-only`)
+  входит в `make check` и CI.
 - [x] AC-5: при условии отсутствующего `tasks.md`, когда проверяется
   `--gate apply`, тогда гейт падает; без `design.md` падает `--gate plan`;
   с незакрытым `tasks.md` падает `--final`.

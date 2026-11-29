@@ -5,7 +5,7 @@ change: harden-e2e-framework-gaps
 role: developer
 author: Developer-Agent
 status: complete
-updated: 2026-11-29T19:00Z
+updated: 2026-11-29T20:30Z
 consumes:
   - feedback/iter-01/10-plan.md
   - feedback/ledger.md
@@ -122,6 +122,29 @@ CONTRIBUTING, workflow, `VERSION`/`CHANGELOG`). Ни одна проверка �
   `make check` — exit 0.
 - Негативы E2E: архив незавершённого цикла — exit 1, цикл на месте; `make openspec`
   с невалидным изменением — exit 2; `store:` в конфиге — exit 1 с объяснением.
+
+## Второй проход Build: дефекты независимой проверки
+
+Независимая проверка (30-verify.md) нашла шесть дефектов; четыре из них —
+дефекты реализации этого изменения, два относятся к тексту требований.
+
+| ID | Что было сломано | Что сделано | Доказательство |
+| --- | --- | --- | --- |
+| T-018 | шаблон плейсхолдера `<[^<>\n]{1,80}>` склеивал пару знаков сравнения, и `--gate build`/`--gate apply` отвергали честный текст | плейсхолдером считается только ячейка, целиком состоящая из одного токена в угловых скобках; вторая (перекрывавшая) копия регулярки удалена | `is_substantive("retry < 3 s, timeout > 5 s")` → True; `is_substantive("<change>")` → False; `test_comparison_signs_are_substantive` |
+| T-019 | для `design.md`, `proposal.md`, `tasks.md` печаталось «не разрешается в этом изменении» вместо «ещё не создан» | ожидаемые артефакты изменения распознаются отдельно (`is_expected_artifact`) | `test_consumes_distinguishes_missing_step_artifact` |
+| T-021 | повторный init в живом проекте удалял пользовательские спеки и изменения (R-002 без машинной защиты) | очистка выполняется только в свежем клоне шаблона (есть template-only блок) и пропускается на любом повторном запуске | свежий клон → init → под `openspec/` только `.gitkeep`; в том же клоне создать `openspec/specs/mine/spec.md` → повторный init → файл на месте, сообщение «Kept template artifacts: this is not a fresh clone…» |
+| T-022 | ячейка, начинающаяся с «—», считалась маркером отсутствия («— см. T-002») | маркером считается только целая ячейка | `test_dash_leading_note_is_content` |
+| T-023 | `check-config-injection.sh` считал записи по фиксированному отступу и падал на законном переотступе | подсчёт по структуре YAML (глубина вложенности) | переотступленный `config.yaml` → «guidance reaches the CLI»; незакавыченный элемент с `": "` → exit 1 с номером строки |
+| T-020 | текст требований расходился с реализацией (число записей guidance, `--archived-only` вместо `--all --include-archive --final`, отсутствующий сценарий у AC-15, сценарий архивного цикла) | дельты спек и AC в frame приведены к фактическому поведению; добавлено требование «Релиз отражает изменение поведения» со сценарием для AC-15 | `openspec validate harden-e2e-framework-gaps` — valid; трассировка AC-15 ссылается на существующий сценарий |
+
+Дополнительно: цель `check` в `Makefile` теперь зависит от `verify` — раньше
+`make check` вообще не валидировал активные изменения, поэтому красный `--all`
+не валил общий прогон (это же замечание независимой проверки).
+
+Коммит второго прохода: ec56023. Прогоны после правок: `python3 -m unittest
+discover -s scripts/tests` — `Ran 95 tests`, `OK`; `openspec validate --all
+--strict` — `Totals: 6 passed, 0 failed`; `--archived-only` — OK; `--path
+examples/feedback --final` — OK; `check-config-injection` — OK.
 
 ## Передача в Verify
 

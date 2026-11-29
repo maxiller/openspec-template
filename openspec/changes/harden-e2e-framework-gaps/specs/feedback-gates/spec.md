@@ -147,10 +147,9 @@ hex-подстрокой ссылкой на коммит не считаетс�
 ### Requirement: Сообщение consumes различает причину
 
 A stale `consumes:` path SHALL be reported with a reason matching its actual
-cause: a missing file is "not created yet", and only a path that resolved
-before archiving is reported as "not resolving in an archived cycle".
-Предупреждение о неразрешимом пути `consumes:` называет настоящую причину:
-файл ещё не создан или путь не разрешается в архивном цикле.
+cause. Предупреждение о неразрешимом пути `consumes:` называет настоящую причину:
+ожидаемый артефакт изменения ещё не создан, либо путь в этом изменении не
+разрешается вовсе. Архивные циклы не проверяются: их пути — исторические данные.
 
 #### Scenario: файл шага ещё не создан
 
@@ -161,9 +160,10 @@ before archiving is reported as "not resolving in an archived cycle".
 
 #### Scenario: архивный цикл
 
-- **WHEN** проверяется артефакт архивного изменения с абсолютным путём
-  `openspec/changes/<change>/proposal.md`;
-- **THEN** сообщение говорит, что путь не разрешается в архивном цикле.
+- **WHEN** проверяются артефакты архивного изменения (`--archived-only`), в
+  которых `consumes:` ссылается на пути, устаревшие после архива;
+- **THEN** предупреждений о `consumes:` нет: архивный цикл — исторические
+  данные, и его пути не перепроверяются.
 
 ### Requirement: Store-режим явно не поддерживается
 

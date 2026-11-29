@@ -66,8 +66,9 @@ repository check SHALL prove it. Guidance операций `apply` и `archive` 
 
 - **WHEN** запускается `scripts/check-config-injection.sh` на текущем
   `openspec/config.yaml`;
-- **THEN** stderr `openspec instructions` пуст, а `operationGuidance` содержит
-  7 записей для `apply` и 4 для `archive`.
+- **THEN** stderr `openspec instructions` пуст, а число записей
+  `operationGuidance` совпадает с числом объявленных в конфигурации для каждой
+  операции (`apply` и `archive`), и ни одна не потеряна.
 
 #### Scenario: guidance отброшена парсером
 
@@ -186,3 +187,16 @@ Changes»; требование зафиксировано в правилах �
 - **WHEN** в proposal отсутствует раздел «What Changes»;
 - **THEN** ревью шага frame возвращает артефакт на доработку, ссылаясь на
   правило `rules.proposal`.
+
+### Requirement: Релиз отражает изменение поведения
+
+A release SHALL record a behavior change in the version and the changelog.
+Каждое изменение поведения валидатора, инициализации или CI сопровождается
+новой версией по SemVer (минимум minor) и записью в `CHANGELOG.md` с
+миграционными заметками для тех, кому это ломает привычный цикл.
+
+#### Scenario: согласованность версии и журнала
+
+- **WHEN** изменение меняет поведение валидатора или инициализации;
+- **THEN** `VERSION` содержит новую версию по SemVer, а `CHANGELOG.md` описывает
+  изменение и его миграцию.
