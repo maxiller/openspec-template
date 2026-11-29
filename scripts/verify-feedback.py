@@ -1509,7 +1509,6 @@ def validate_tasks_reconciliation(
             f"в финальной проверке tasks.md содержит незакрытые задачи: {unchecked}",
         )
 
-
 def archived_feedback_dirs(changes: Path) -> list[tuple[Path, Path]]:
     archive = changes / "archive"
     if not archive.is_dir():
@@ -1596,6 +1595,16 @@ def validate_gate_apply(
             change_dir / ".openspec.yaml",
             "apply требует specs/ с дельтой или `skip_specs: true` в .openspec.yaml",
         )
+    # The stock apply workflow follows tasks.md: a change without it gives the
+    # agent nothing to implement and archives as "No tasks".
+    tasks = change_dir / "tasks.md"
+    parsed_tasks = parse_tasks_md(tasks)
+    if parsed_tasks is None or sum(parsed_tasks) == 0:
+        result.error(
+            tasks,
+            "apply требует tasks.md хотя бы с одним пунктом вида `- [ ] T-001: …`"
+            " — по нему работает коробочный apply",
+        )
 
 
 def validate_gate_step(
@@ -1620,6 +1629,19 @@ def validate_gate_step(
     status = parse_frontmatter(path.read_text(encoding="utf-8")).get("status", "").strip().lower()
     if status != "complete":
         result.error(path, f"гейт {step}: шаг не complete (status: {status or 'missing'})")
+    # Plan owns design.md: a completed 10-plan.md without it documents decisions
+    # that nowhere exist, and the stock schema expects the artifact.
+    if (
+        step == "plan"
+        and change_dir is not None
+        and not is_archived(change_dir)
+        and not (change_dir / "design.md").is_file()
+    ):
+        result.error(
+            change_dir / "design.md",
+            "гейт plan требует design.md: он принадлежит шагу Plan"
+            " (создайте его или объявите waiver для trivial-изменения)",
+        )
 
 
 

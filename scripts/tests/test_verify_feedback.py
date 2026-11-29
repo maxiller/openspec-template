@@ -369,6 +369,9 @@ class FeedbackValidatorTests(unittest.TestCase):
         (change_dir / "proposal.md").write_text(
             "Проблема: пользователи не могут сбросить пароль.", encoding="utf-8"
         )
+        (change_dir / "tasks.md").write_text(
+            "- [ ] T-001: добавить сброс пароля\n", encoding="utf-8"
+        )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
         self.assert_error(result, "specs/ с дельтой или `skip_specs: true`")
@@ -379,6 +382,46 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
         self.assertEqual(result.errors, [])
+
+    def test_apply_gate_requires_tasks(self) -> None:
+        # F5: the stock apply workflow follows tasks.md, so apply needs it.
+        change_dir = self.root / "change"
+        change_dir.mkdir()
+        (change_dir / "proposal.md").write_text(
+            "Проблема: пользователи не могут сбросить пароль.", encoding="utf-8"
+        )
+        (change_dir / ".openspec.yaml").write_text(
+            "schema: spec-driven\nskip_specs: true\n", encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
+        self.assert_error(result, "apply требует tasks.md")
+
+        (change_dir / "tasks.md").write_text(
+            "## 1. Implementation\n\n- [ ] T-001: добавить сброс пароля\n",
+            encoding="utf-8",
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
+        self.assertEqual(result.errors, [])
+
+    def test_plan_gate_requires_design(self) -> None:
+        # F5: design.md belongs to the Plan step and must exist for its gate.
+        change_dir = self.root / "changes" / "demo"
+        change_dir.mkdir(parents=True)
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(result, self.feedback, "plan", change_dir)
+        self.assert_error(result, "гейт plan требует design.md")
+
+        (change_dir / "design.md").write_text(
+            "# Design\n\nРешение: серверная валидация.\n", encoding="utf-8"
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(result, self.feedback, "plan", change_dir)
+        self.assertNotIn(
+            "design.md",
+            "\n".join(result.errors),
+        )
 
     def test_fresh_templates_do_not_deadlock_the_cycle(self) -> None:
         # GAP-1 regression: all step templates copied at once (the worst
