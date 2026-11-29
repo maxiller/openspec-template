@@ -3,10 +3,13 @@
 Все значимые изменения шаблона. Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [Semantic Versioning](https://semver.org/lang/ru/). Текущая версия в `VERSION`.
 
-## [Unreleased]
+## [0.4.0] - 2026-11-29
 
 Ужесточение интеграции с коробочным openspec 2.1.1 и устранение дедлока
 «шаблоны × валидатор × pre-commit» (GAP-1…5 по итогам E2E-анализа).
+
+Плюс две практики из реального проекта OpenSpec-example: свежесть проверки и
+многостадийный verify.
 
 ### Fixed
 
@@ -44,6 +47,18 @@
 
 ### Added
 
+- Гейт свежести: необязательное поле `updated` (ISO 8601) в frontmatter шагов.
+  Гейт verify и архивная проверка падают, если frame/plan/build обновлён позже
+  завершённого verify; старые циклы получают предупреждение, архив не
+  перепроверяется.
+- Многостадийный verify: `x-verify-stages` в `.openspec.yaml` изменения и
+  секция «Стадии проверки» в `30-verify.md` (spec/code/security/qa) с
+  вердиктами `pass`/`skip`/`fail`; `fail` — блокер, `skip` требует причины,
+  отсутствие объявленной стадии — ошибка. Голый `verify_stages` работает как
+  алиас, но вызывает предупреждение коробочного `openspec validate`.
+- Шаблоны, SKILL, AGENTS, README, `openspec/config.yaml` и
+  `docs/feedback-metrics.md` описывают оба механизма; эталонный цикл
+  `examples/feedback` их демонстрирует; юнит-тесты AC-1…AC-7.
 - `scripts/init_project.py` проверяет версию openspec CLI до `openspec init`
   (минимум 2.1.0): устаревший CLI — error с фактической и требуемой версией,
   нераспарсенный вывод — warning.
