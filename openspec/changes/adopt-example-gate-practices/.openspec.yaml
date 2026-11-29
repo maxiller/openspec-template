@@ -1,0 +1,7 @@
+schema: spec-driven
+created: 2026-11-29
+x-verify-stages:
+  - spec
+  - code
+  - security
+  - qa
