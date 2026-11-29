@@ -114,6 +114,29 @@ class InitProjectTests(unittest.TestCase):
         self.assertIn("2.0.9", message)
         self.assertIn("2.1.0", message)
 
+    def test_template_artifacts_exclude_keep_files(self) -> None:
+        # F6: a generated project keeps the directories, not the template's
+        # own specs and archived cycles.
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = os.getcwd()
+            os.chdir(tmp)
+            try:
+                (Path("openspec/specs/feedback-gates")).mkdir(parents=True)
+                (Path("openspec/specs/feedback-gates/spec.md")).write_text("x")
+                (Path("openspec/specs/.gitkeep")).write_text("")
+                (Path("openspec/changes/archive/2026-01-01-x")).mkdir(parents=True)
+                (Path("openspec/changes/archive/2026-01-01-x/proposal.md")).write_text("x")
+                (Path("openspec/changes/archive/.gitkeep")).write_text("")
+                removed = init_project.remove_template_artifacts()
+                self.assertEqual(len(removed), 2)
+                self.assertTrue(Path("openspec/specs").is_dir())
+                self.assertTrue(Path("openspec/changes/archive").is_dir())
+                self.assertEqual(init_project.template_artifacts(), [])
+                # Idempotent: a second run has nothing to do.
+                self.assertEqual(init_project.remove_template_artifacts(), [])
+            finally:
+                os.chdir(previous)
+
     def test_find_openspec_prefers_local_dev_dependency(self) -> None:
         # F8: a CLI in devDependencies is a normal install, not "not found".
         with tempfile.TemporaryDirectory() as tmp:

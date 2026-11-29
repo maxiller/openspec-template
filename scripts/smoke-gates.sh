@@ -38,6 +38,11 @@ done
 printf 'schema: spec-driven\ncreated: %s\nskip_specs: true\n' "$(date +%F)" \
   > "openspec/changes/$change/.openspec.yaml"
 printf '%s\n' \
+  '## 1. Implementation' \
+  '' \
+  "- [ ] T-001: Форма профиля" \
+  > "openspec/changes/$change/tasks.md"
+printf '%s\n' \
   '# Proposal' \
   '' \
   'Проблема: пользователи не могут завести профиль.' \

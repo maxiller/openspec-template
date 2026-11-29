@@ -224,6 +224,44 @@ def find_openspec() -> list[str] | None:
     return None
 
 
+# The template keeps its own specs and archived cycles so the framework is
+# dogfooded and CI-checked here. A project generated from the template has no
+# use for them: they describe the framework, not the product.
+TEMPLATE_KEEP = {Path("openspec/specs/.gitkeep"), Path("openspec/changes/archive/.gitkeep")}
+TEMPLATE_ROOTS = (Path("openspec/specs"), Path("openspec/changes"))
+
+
+def template_artifacts() -> list[Path]:
+    """Files under openspec/ that belong to the template, not to a new project."""
+    found: list[Path] = []
+    for root in TEMPLATE_ROOTS:
+        if not root.is_dir():
+            continue
+        found.extend(
+            path for path in sorted(root.rglob("*")) if path.is_file() and path not in TEMPLATE_KEEP
+        )
+    return found
+
+
+def remove_template_artifacts() -> list[Path]:
+    """Delete the template's own specs and archived cycles, keeping directories.
+
+    Directories are kept because the CLI and the validator expect them, and
+    empty ones left behind are pruned so the result looks like a fresh project.
+    """
+    removed: list[Path] = []
+    for path in template_artifacts():
+        path.unlink()
+        removed.append(path)
+    for root in TEMPLATE_ROOTS:
+        if not root.is_dir():
+            continue
+        for directory in sorted(root.rglob("*"), reverse=True):
+            if directory.is_dir() and not any(directory.iterdir()):
+                directory.rmdir()
+    return removed
+
+
 def remove_template_block(gitignore: Path) -> tuple[bool, bool]:
     """Remove the template-only block. Returns (found, removed)."""
     if not gitignore.is_file():
@@ -260,6 +298,14 @@ def main(argv: list[str] | None = None) -> int:
         "--skills-scope",
         choices=["auto", "project", "global"],
         default="auto",
+    )
+    parser.add_argument(
+        "--keep-template-artifacts",
+        action="store_true",
+        help=(
+            "keep the template's own specs and archived cycles; by default a "
+            "generated project starts with an empty openspec/ tree"
+        ),
     )
     known, passthrough = parser.parse_known_args(argv)
 
@@ -355,6 +401,27 @@ def main(argv: list[str] | None = None) -> int:
             "`git config core.hooksPath .githooks`.",
             file=sys.stderr,
         )
+
+    # A generated project keeps the framework, not the framework's own specs
+    # and archived cycles: they describe the template, not the product.
+    if known.keep_template_artifacts:
+        print("Kept template artifacts (--keep-template-artifacts).")
+    else:
+        removed = remove_template_artifacts()
+        if removed:
+            print(f"Removed {len(removed)} template artifact(s):")
+            for path in removed:
+                print(f"  - {path}")
+        else:
+            print("No template artifacts to remove.")
+        leftovers = template_artifacts()
+        if leftovers:
+            print(
+                "error: template artifacts still present: "
+                + ", ".join(str(path) for path in leftovers),
+                file=sys.stderr,
+            )
+            return 1
 
     # P0: guarantee the post-condition instead of silently skipping it.
     if not known.keep_ignored:
