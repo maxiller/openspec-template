@@ -205,8 +205,23 @@ def git_ignored_paths(git: str | None, paths: list[str]) -> list[str]:
     return ignored
 
 
-def find_openspec() -> str | None:
-    return shutil.which("openspec")
+def find_openspec() -> list[str] | None:
+    """Return the CLI command, preferring a global install over a local one.
+
+    A project may keep the CLI in ``devDependencies``; that is a normal way to
+    pin the version, and it must not be reported as "CLI not found". ``npx``
+    is used only when ``node_modules`` already exists, so a missing install
+    cannot silently turn into a network fetch.
+    """
+    global_cli = shutil.which("openspec")
+    if global_cli:
+        return [global_cli]
+    local_cli = Path("node_modules") / ".bin" / "openspec"
+    if local_cli.is_file():
+        return [str(local_cli.resolve())]
+    if (Path("node_modules") / ".bin").is_dir() and shutil.which("npx"):
+        return ["npx", "--no-install", "openspec"]
+    return None
 
 
 def remove_template_block(gitignore: Path) -> tuple[bool, bool]:
@@ -252,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     if openspec is None:
         print(
             f"error: openspec CLI not found (required {format_version(MIN_OPENSPEC_VERSION)} "
-            "+). Install it first: https://openspec.dev/docs/installation",
+            "+). Install it globally (https://openspec.dev/docs/installation) "
+            "or add it to devDependencies (npm i -D @fission-ai/openspec).",
             file=sys.stderr,
         )
         return 1
@@ -261,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     # effects. An unparsable version string is only a warning: the output
     # format may change in future releases.
     probe = subprocess.run(
-        [openspec, "--version"], check=False, capture_output=True, text=True
+        [*openspec, "--version"], check=False, capture_output=True, text=True
     )
     version = parse_cli_version(probe.stdout + probe.stderr)
     if version is None:
@@ -279,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    command = [openspec, "init", *passthrough]
+    command = [*openspec, "init", *passthrough]
     print("Running:", " ".join(command))
     completed = subprocess.run(command, check=False)
     if completed.returncode != 0:

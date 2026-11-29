@@ -1,7 +1,10 @@
 .DEFAULT_GOAL := check
 
 PYTHON ?= python3
-OPENSPEC ?= openspec
+# Resolve the CLI like a developer would: a global install first, then the
+# project's own devDependency, so `npm i -D @fission-ai/openspec` works.
+OPENSPEC ?= $(shell if command -v openspec >/dev/null 2>&1; then echo openspec; \
+	elif [ -x node_modules/.bin/openspec ]; then echo ./node_modules/.bin/openspec; fi)
 
 .PHONY: check test example report openspec hooks verify smoke config-check archive-check
 
@@ -47,12 +50,22 @@ hooks:
 
 # OpenSpec-native checks. A failure must fail the run: the previous version
 # chained commands with ';', so only the status of the last one (doctor) was
-# reported and a red validate looked green.
+# reported and a red validate looked green. A missing CLI is an error too:
+# silently skipping every OpenSpec check is how a project ends up green while
+# nothing was validated (ALLOW_MISSING_OPENSPEC=1 makes the skip explicit).
 openspec:
-	@if ! command -v $(OPENSPEC) >/dev/null 2>&1; then \
-		echo "openspec CLI not found; skipping OpenSpec checks"; \
-		exit 0; \
+	@set -e; \
+	bin="$(OPENSPEC)"; \
+	if [ -z "$$bin" ]; then \
+		if [ "$${ALLOW_MISSING_OPENSPEC:-0}" = "1" ]; then \
+			echo "openspec CLI not found; skipping (ALLOW_MISSING_OPENSPEC=1)"; \
+			exit 0; \
+		fi; \
+		echo "error: openspec CLI not found." >&2; \
+		echo "       install it globally (https://openspec.dev/docs/installation)," >&2; \
+		echo "       add it as a devDependency (npm i -D @fission-ai/openspec)," >&2; \
+		echo "       or set ALLOW_MISSING_OPENSPEC=1 to skip these checks on purpose." >&2; \
+		exit 1; \
 	fi; \
-	set -e; \
-	$(OPENSPEC) validate --all --strict; \
-	$(OPENSPEC) doctor
+	$$bin validate --all --strict; \
+	$$bin doctor

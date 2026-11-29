@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "scripts" / "init_project.py"
@@ -112,6 +113,48 @@ class InitProjectTests(unittest.TestCase):
         )
         self.assertIn("2.0.9", message)
         self.assertIn("2.1.0", message)
+
+    def test_find_openspec_prefers_local_dev_dependency(self) -> None:
+        # F8: a CLI in devDependencies is a normal install, not "not found".
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = os.getcwd()
+            os.chdir(tmp)
+            try:
+                bindir = Path(tmp) / "node_modules" / ".bin"
+                bindir.mkdir(parents=True)
+                cli = bindir / "openspec"
+                cli.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                cli.chmod(0o755)
+                with mock.patch.object(
+                    init_project.shutil, "which", return_value=None
+                ):
+                    self.assertEqual(init_project.find_openspec(), [str(cli.resolve())])
+            finally:
+                os.chdir(previous)
+
+    def test_find_openspec_uses_npx_only_with_node_modules(self) -> None:
+        # `npx --no-install` must not run when nothing is installed: that would
+        # turn a read-only check into a network fetch.
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = os.getcwd()
+            os.chdir(tmp)
+            try:
+                with mock.patch.object(
+                    init_project.shutil, "which", return_value=None
+                ):
+                    self.assertIsNone(init_project.find_openspec())
+                (Path(tmp) / "node_modules" / ".bin").mkdir(parents=True)
+                with mock.patch.object(
+                    init_project.shutil,
+                    "which",
+                    side_effect=lambda name: "/usr/bin/npx" if name == "npx" else None,
+                ):
+                    self.assertEqual(
+                        init_project.find_openspec(),
+                        ["npx", "--no-install", "openspec"],
+                    )
+            finally:
+                os.chdir(previous)
 
     def test_inside_worktree_handles_plain_directory(self) -> None:
         git = init_project.find_git()
