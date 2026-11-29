@@ -5,6 +5,7 @@ change: add-password-reset
 role: developer
 author: Developer
 status: complete
+updated: 2026-11-25T10:00:00Z
 consumes:
   - openspec/changes/add-password-reset/feedback/iter-01/00-frame.md
   - openspec/changes/add-password-reset/feedback/ledger.md

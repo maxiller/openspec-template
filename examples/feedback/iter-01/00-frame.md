@@ -5,6 +5,7 @@ change: add-password-reset
 role: product-owner
 author: Product Owner
 status: complete
+updated: 2026-11-25T09:00:00Z
 consumes:
   - openspec/changes/add-password-reset/proposal.md
   - openspec/specs/

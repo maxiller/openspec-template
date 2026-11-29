@@ -5,6 +5,7 @@ change: add-password-reset
 role: product-owner
 facilitator: Product Owner
 status: complete
+updated: 2026-11-25T17:00:00Z
 consumes:
   - openspec/changes/add-password-reset/feedback/iter-01/00-frame.md
   - openspec/changes/add-password-reset/feedback/iter-01/10-plan.md

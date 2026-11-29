@@ -6,6 +6,7 @@ role: tester
 verifier: Independent Tester
 independent: true
 status: complete
+updated: 2026-11-25T16:00:00Z
 consumes:
   - openspec/changes/add-password-reset/feedback/iter-01/20-build.md
   - openspec/changes/add-password-reset/feedback/iter-01/00-frame.md
@@ -23,6 +24,18 @@ next: 40-learn.md
 - Верификатор: Independent Tester
 - Автор Build: Developer
 - Как обеспечена независимость: отдельная сессия.
+
+## Стадии проверки
+
+Секция демонстрирует объявленные стадии (`x-verify-stages`: spec, code,
+security, qa) и допустимые вердикты.
+
+| Стадия | Роль | Вердикт | Доказательство |
+| --- | --- | --- | --- |
+| spec | tester | pass | трассировка AC-1…AC-3 сходится со сценариями specs/ |
+| code | tester | pass | `pytest tests/auth tests/api`: 12 passed |
+| security | tester | pass | токен одноразовый, в логах не найден |
+| qa | tester | pass | ручной сценарий reset: письмо → ссылка → новый пароль |
 
 ## Учтённые входы
 
