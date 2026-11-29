@@ -615,6 +615,31 @@ class FeedbackValidatorTests(unittest.TestCase):
                 verify_feedback.is_placeholder(marker), f"{marker!r} not a marker"
             )
 
+    def test_placeholder_token_boundaries(self) -> None:
+        # T-024: the rule is "the whole value is one token", up to 120
+        # characters. A placeholder inside a sentence is prose: the older
+        # "contains" rule could not tell it from comparison signs (T-018), and
+        # the trade-off is documented in the spec requirement.
+        self.assertTrue(
+            verify_feedback.is_substantive("Заменить <имя изменения> на реальное", 8)
+        )
+        self.assertFalse(verify_feedback.is_substantive("<" + "a" * 120 + ">", 8))
+        self.assertTrue(verify_feedback.is_substantive("<" + "a" * 121 + ">", 8))
+
+    def test_consumes_skips_template_placeholder_paths(self) -> None:
+        # T-026: a copied template's iter-<NN> paths are not a finding.
+        change_dir = self.root / "change"
+        change_dir.mkdir()
+        artifact = change_dir / "10-plan.md"
+        artifact.write_text(
+            "---\nstep: plan\nconsumes:\n"
+            "  - feedback/iter-<NN>/00-frame.md\n---\n",
+            encoding="utf-8",
+        )
+        result = verify_feedback.Result()
+        verify_feedback.validate_consumes(result, artifact, {}, change_dir)
+        self.assertEqual(result.warnings, [])
+
     def test_dash_leading_note_is_content(self) -> None:
         # T-022: only a whole «—»/«–» cell is a marker, not «— см. T-002».
         self.assertTrue(verify_feedback.is_placeholder("—"))

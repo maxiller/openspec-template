@@ -143,6 +143,9 @@ NONE_MARKER_RE = re.compile(
 # angle-bracket token (``<change>``, ``<NN>``, ``<почему …>``). Angle brackets
 # inside a sentence are comparison signs or HTML in prose, not a template.
 TEMPLATE_PLACEHOLDER_RE = re.compile(r"^<[^<>]{1,120}>$")
+# The same token, anywhere inside a string: used for paths such as
+# ``feedback/iter-<NN>/00-frame.md`` that only make sense once filled in.
+PLACEHOLDER_TOKEN_RE = re.compile(r"<[^<>\s]{1,60}>")
 # Which column decides whether a table row is real or an explicit "none" row.
 SECTION_PRIMARY = {
     "Задачи": "Задача",
@@ -1408,7 +1411,7 @@ def validate_consumes(
     """
     text = path.read_text(encoding="utf-8")
     for consumed in parse_consumes(text):
-        if TEMPLATE_PLACEHOLDER_RE.match(consumed.strip()) or consumed.endswith("/"):
+        if PLACEHOLDER_TOKEN_RE.search(consumed) or consumed.endswith("/"):
             continue
         if (change_dir / consumed).exists() or Path(consumed).exists():
             continue
