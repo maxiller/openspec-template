@@ -6,6 +6,8 @@ change: <change>
 role: developer
 author: <name>
 status: draft
+# updated: ISO 8601 UTC; обновите при каждой правке артефакта (пример: 2026-11-29T14:00Z)
+updated:
 # consumes: пути относительно корня изменения (openspec/changes/<change>/)
 consumes:
   - feedback/iter-<NN>/10-plan.md
