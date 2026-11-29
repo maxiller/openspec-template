@@ -1520,6 +1520,38 @@ def archived_feedback_dirs(changes: Path) -> list[tuple[Path, Path]]:
     ]
 
 
+def declared_store(root: Path) -> str | None:
+    """Return the ``store:`` value declared by the project, if any.
+
+    Only a top-level key counts: the CLI resolves a project through a
+    registered store when ``openspec/config.yaml`` declares one, and then the
+    change directory lives outside ``<root>/openspec/changes``.
+    """
+    for name in ("config.yaml", "config.yml"):
+        config = root / "openspec" / name
+        if not config.is_file():
+            continue
+        for line in config.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"^store:\s*(\S+)\s*$", line)
+            if match:
+                return match.group(1)
+    return None
+
+
+def refuse_store_mode(result: Result, root: Path) -> bool:
+    """Report store mode as unsupported. Returns True when a store is declared."""
+    store = declared_store(root)
+    if store is None:
+        return False
+    result.error(
+        root / "openspec" / "config.yaml",
+        f"проект объявляет store «{store}»: валидатор ищет цикл в"
+        " <root>/openspec/changes и не умеет резолвить store; используйте"
+        " --path <путь к feedback> или уберите store: из конфигурации",
+    )
+    return True
+
+
 def resolve_feedback(args: argparse.Namespace) -> list[tuple[Path, Path | None]]:
     if args.path:
         path = Path(args.path)
@@ -1680,6 +1712,11 @@ def main() -> int:
         feedback = change_dir / "feedback"
         result = Result()
         print(f"Checking {args.gate} gate for {feedback}")
+        if refuse_store_mode(result, Path(args.root)):
+            for error in result.errors:
+                print(f"error: {error}", file=sys.stderr)
+            print(f"\n{len(result.errors)} error(s)")
+            return 1
         if args.gate == "apply":
             validate_gate_apply(result, feedback, change_dir)
         else:
@@ -1695,6 +1732,15 @@ def main() -> int:
         return 0
 
     targets = resolve_feedback(args)
+
+    if not args.path:
+        store_result = Result()
+        if refuse_store_mode(store_result, Path(args.root)):
+            for error in store_result.errors:
+                print(f"error: {error}", file=sys.stderr)
+            print(f"\n{len(store_result.errors)} error(s)")
+            return 1
+
     if not targets:
         print("No changes with feedback found.")
         return 0

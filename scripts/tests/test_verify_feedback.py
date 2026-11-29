@@ -152,6 +152,30 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate(change_dir=change_dir)
         self.assert_error(result, "нельзя применять при изменённых specs")
 
+    def test_declared_store_is_reported(self) -> None:
+        # F13: the validator only knows repo-local openspec/changes.
+        root = self.root / "project"
+        (root / "openspec").mkdir(parents=True)
+        (root / "openspec" / "config.yaml").write_text(
+            "schema: spec-driven\nstore: shared\n", encoding="utf-8"
+        )
+        self.assertEqual(verify_feedback.declared_store(root), "shared")
+        result = verify_feedback.Result()
+        self.assertTrue(verify_feedback.refuse_store_mode(result, root))
+        self.assert_error(result, "объявляет store «shared»")
+
+    def test_no_store_declaration_passes(self) -> None:
+        root = self.root / "project"
+        (root / "openspec").mkdir(parents=True)
+        (root / "openspec" / "config.yaml").write_text(
+            "schema: spec-driven\ncontext: |\n  store: not-a-declaration\n",
+            encoding="utf-8",
+        )
+        self.assertIsNone(verify_feedback.declared_store(root))
+        result = verify_feedback.Result()
+        self.assertFalse(verify_feedback.refuse_store_mode(result, root))
+        self.assertEqual(result.errors, [])
+
     def test_consumes_distinguishes_missing_step_artifact(self) -> None:
         # F12: two causes, two messages.
         change_dir = self.root / "change"
