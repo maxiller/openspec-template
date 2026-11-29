@@ -116,25 +116,40 @@ if "ignoring" in stderr_text and "guidance" in stderr_text:
     )
     failed = True
 
-# Count what the project declares for this operation. The block is
-# "  <operation>:" followed by "    guidance:" and "      - ..." items.
+# Count what the project declares for this operation. Counting follows the
+# YAML structure (a block is "deeper indent than its parent"), not fixed
+# indent widths, so re-indenting the file legally cannot fail the check.
+def indent_of(line):
+    return len(line) - len(line.lstrip(" "))
+
+lines = [
+    line
+    for line in open(config_path, encoding="utf-8").read().splitlines()
+    if line.strip() and not line.lstrip().startswith("#")
+]
+
 declared = 0
-in_operation = in_guidance = False
-for line in open(config_path, encoding="utf-8").read().splitlines():
-    if re.match(rf"^  {operation}:\s*$", line):
-        in_operation, in_guidance = True, False
+operation_indent = None
+guidance_indent = None
+for line in lines:
+    depth = indent_of(line)
+    body = line.strip()
+    if operation_indent is None:
+        if re.match(rf"{operation}:\s*$", body):
+            operation_indent = depth
         continue
-    if in_operation and re.match(r"^  [a-z]", line):
-        in_operation = in_guidance = False
+    if depth <= operation_indent:
+        # Left the operation block.
+        break
+    if guidance_indent is None:
+        if body == "guidance:":
+            guidance_indent = depth
         continue
-    if in_operation and re.match(r"^    guidance:\s*$", line):
-        in_guidance = True
-        continue
-    if in_guidance and re.match(r"^      - ", line):
+    if depth <= guidance_indent:
+        # Left the guidance list.
+        break
+    if body.startswith("- "):
         declared += 1
-        continue
-    if in_guidance and line.strip() and not line.startswith("      "):
-        in_operation = in_guidance = False
 
 payload = json.load(open(json_path, encoding="utf-8"))
 applied = payload.get("operationGuidance") or []

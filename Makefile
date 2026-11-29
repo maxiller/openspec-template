@@ -9,7 +9,7 @@ OPENSPEC ?= $(shell if command -v openspec >/dev/null 2>&1; then echo openspec; 
 .PHONY: check test example report openspec hooks verify smoke config-check archive-check
 
 # One command to run every repository check.
-check: test example report openspec config-check smoke archive-check
+check: test example report openspec verify config-check smoke archive-check
 
 # Unit tests for the validator and the metrics report.
 test:

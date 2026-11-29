@@ -205,8 +205,8 @@ class FeedbackValidatorTests(unittest.TestCase):
         artifact = change_dir / "10-plan.md"
         artifact.write_text(
             "---\nstep: plan\nconsumes:\n"
-            "  - feedback/iter-01/20-build.md\n"
-            "  - design.md\n---\n",
+            "  - feedback/iter-01/21-build.md\n"
+            "  - nowhere/lost.md\n---\n",
             encoding="utf-8",
         )
         result = verify_feedback.Result()
@@ -615,6 +615,12 @@ class FeedbackValidatorTests(unittest.TestCase):
                 verify_feedback.is_placeholder(marker), f"{marker!r} not a marker"
             )
 
+    def test_dash_leading_note_is_content(self) -> None:
+        # T-022: only a whole «—»/«–» cell is a marker, not «— см. T-002».
+        self.assertTrue(verify_feedback.is_placeholder("—"))
+        self.assertTrue(verify_feedback.is_placeholder("–"))
+        self.assertFalse(verify_feedback.is_placeholder("— см. T-002"))
+
     def test_row_described_as_none_phrase_is_substantive(self) -> None:
         result = verify_feedback.Result()
         lines = [
@@ -636,16 +642,22 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.assertEqual(rows[0]["ID"], "R-001")
 
     def test_comparison_signs_are_substantive(self) -> None:
-        # F9: angle brackets as comparison signs are ordinary prose.
+        # F9 (and defect T-018): angle brackets as comparison signs are prose,
+        # including a pair of them in one sentence.
         self.assertTrue(
             verify_feedback.is_substantive("время ответа > 200 мс", min_length=8)
         )
         self.assertTrue(verify_feedback.is_substantive("retry < 3 s", min_length=8))
-        # A template placeholder is not.
-        self.assertFalse(
-            verify_feedback.is_substantive("iteration: <NN>", min_length=8)
+        self.assertTrue(
+            verify_feedback.is_substantive("retry < 3 s, timeout > 5 s", min_length=8)
         )
+        # A cell that *is* a template placeholder is not substantive.
         self.assertFalse(verify_feedback.is_substantive("<change>", min_length=8))
+        self.assertFalse(
+            verify_feedback.is_substantive(
+                "<почему изменение не требует цикла>", min_length=8
+            )
+        )
 
     def test_empty_table_without_none_row_is_error(self) -> None:
         result = verify_feedback.Result()

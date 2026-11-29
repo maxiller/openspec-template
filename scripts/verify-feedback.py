@@ -139,8 +139,10 @@ NONE_MARKER_RE = re.compile(
     r"(?:\s+(?:задач\w*|задача|решен\w*|решение|риск\w*|вход\w*|пункт\w*"
     r"|item\w*|entr\w*|task\w*|decision\w*|risk\w*|input\w*))?$"
 )
-# A template placeholder is a short angle-bracket token, not any comparison.
-TEMPLATE_PLACEHOLDER_RE = re.compile(r"<[^<>\n]{1,80}>")
+# A template placeholder is a cell or frontmatter value that *is* a single
+# angle-bracket token (``<change>``, ``<NN>``, ``<почему …>``). Angle brackets
+# inside a sentence are comparison signs or HTML in prose, not a template.
+TEMPLATE_PLACEHOLDER_RE = re.compile(r"^<[^<>]{1,120}>$")
 # Which column decides whether a table row is real or an explicit "none" row.
 SECTION_PRIMARY = {
     "Задачи": "Задача",
@@ -318,17 +320,13 @@ def is_placeholder(value: str) -> bool:
 
     The marker must be the whole cell, optionally naming the category it
     describes ("нет задач", "No entries"). A descriptive sentence that merely
-    begins with "Нет"/"No" is real content, not a "none" row.
+    begins with "Нет"/"No", or a dash-leading note such as "— см. T-002", is
+    real content, not a "none" row.
     """
     text = value.strip().lower()
     if text in PLACEHOLDER_TOKENS:
         return True
-    if text.startswith("—") or text.startswith("–"):
-        return True
     return bool(NONE_MARKER_RE.match(text))
-
-
-TEMPLATE_PLACEHOLDER_RE = re.compile(r"<[^<>\n]{1,80}>")
 
 
 def is_unfilled_template(frontmatter: dict[str, str]) -> bool:
@@ -340,7 +338,7 @@ def is_unfilled_template(frontmatter: dict[str, str]) -> bool:
     of placeholder errors would only hide it (the GAP-1 deadlock).
     """
     return any(
-        TEMPLATE_PLACEHOLDER_RE.search(frontmatter.get(key, ""))
+        TEMPLATE_PLACEHOLDER_RE.match(frontmatter.get(key, "").strip())
         for key in ("step", "iteration", "change", "author", "verifier", "facilitator")
     )
 
@@ -1034,7 +1032,7 @@ def is_substantive(text: str, min_length: int = WAIVER_REASON_MIN_LENGTH) -> boo
     value = text.strip()
     if len(value) < min_length:
         return False
-    if TEMPLATE_PLACEHOLDER_RE.search(value):
+    if TEMPLATE_PLACEHOLDER_RE.match(value):
         return False
     if value.lower() in {"todo", "tbd", "n/a", "na", "-", "—"}:
         return False
@@ -1380,6 +1378,19 @@ def validate_feedback(
 
 
 STEP_ARTIFACT_RE = re.compile(r"feedback/iter-\d+/\d{2}-(frame|plan|build|verify|learn)\.md$")
+# Artifacts the stock schema may create later: missing now, expected soon.
+KNOWN_CHANGE_ARTIFACTS = {"proposal.md", "design.md", "tasks.md", "README.md"}
+
+
+def is_expected_artifact(consumed: str) -> bool:
+    """True when ``consumed`` names a change artifact or a step artifact."""
+    cleaned = consumed.rstrip("/")
+    name = cleaned.rsplit("/", 1)[-1]
+    if STEP_ARTIFACT_RE.search(consumed):
+        return True
+    if name in KNOWN_CHANGE_ARTIFACTS and "/" not in cleaned:
+        return True
+    return cleaned == "specs" or cleaned.startswith("specs/")
 
 
 def validate_consumes(
@@ -1397,15 +1408,15 @@ def validate_consumes(
     """
     text = path.read_text(encoding="utf-8")
     for consumed in parse_consumes(text):
-        if TEMPLATE_PLACEHOLDER_RE.search(consumed) or consumed.endswith("/"):
+        if TEMPLATE_PLACEHOLDER_RE.match(consumed.strip()) or consumed.endswith("/"):
             continue
         if (change_dir / consumed).exists() or Path(consumed).exists():
             continue
-        if STEP_ARTIFACT_RE.search(consumed):
+        if is_expected_artifact(consumed):
             result.warning(
                 path,
                 f"consumes указывает на ещё не созданный артефакт шага «{consumed}»"
-                " — это ожидаемо, пока шаг не начат",
+                " — это ожидаемо, пока соответствующий шаг не начат",
             )
         else:
             result.warning(

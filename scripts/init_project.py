@@ -354,9 +354,15 @@ def main(argv: list[str] | None = None) -> int:
 
     git = find_git()
 
+    # The template-only ignore block is present only in a fresh clone of the
+    # template. Seeing it is the one reliable signal that this repository is
+    # still unmodified, which makes cleanup safe; a repeat run must never
+    # delete a project's own specs.
+    fresh_clone = False
     if not known.keep_ignored:
         gitignore = Path(".gitignore")
         found, _ = remove_template_block(gitignore)
+        fresh_clone = found
         if found and gitignore.is_file():
             gitignore_text = gitignore.read_text(encoding="utf-8")
             if MARKER_START in gitignore_text or MARKER_END in gitignore_text:
@@ -406,6 +412,12 @@ def main(argv: list[str] | None = None) -> int:
     # and archived cycles: they describe the template, not the product.
     if known.keep_template_artifacts:
         print("Kept template artifacts (--keep-template-artifacts).")
+    elif not fresh_clone:
+        print(
+            "Kept template artifacts: this is not a fresh clone of the template"
+            " (the template-only ignore block is already gone), so existing"
+            " specs and changes are left untouched."
+        )
     else:
         removed = remove_template_artifacts()
         if removed:
