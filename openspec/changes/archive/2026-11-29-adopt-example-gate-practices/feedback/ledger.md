@@ -18,6 +18,8 @@
 | T-005 | 1 | Эталонный цикл `examples/feedback` демонстрирует freshness и стадии | developer | done | frame | AC-9: `--path examples/feedback --final` зелёный | `--final`: OK (0 warning(s)) | 3c73c53 |
 | T-006 | 1 | Релизная косметика: CHANGELOG (Unreleased), VERSION | developer | done | frame | версия и запись changelog соответствуют изменению | VERSION 0.4.0; CHANGELOG `[0.4.0] - 2026-11-29` | 72ab19c |
 | T-007 | 1 | Финальный прогон `make check` и `--all --include-archive` | developer | done | frame | AC-10, AC-11: все проверки зелёные | `make check` exit=0; 80 tests; openspec 4 passed; smoke OK; `--all --include-archive` OK | 72ab19c |
+| T-008 | 1 | Backlog: поддержать inline-список `x-verify-stages: [spec, qa]` (парсер + сценарий спеки + тест) | developer | deferred | learn | block- и inline-форма дают одинаковый набор стадий | не начато: вынесено в iter-02 (40-learn) |  |
+| T-009 | 1 | Backlog: уточнить семантику `updated` — статусные правки не требуют бампа | developer | deferred | learn | правило описано в SKILL/AGENTS и покрыто тестом | не начато: вынесено в iter-02 (40-learn) |  |
 
 ## Решения
 
@@ -29,16 +31,22 @@
 | D-004 | 1 | Не вводим отдельные роли-чартеры для стадий; роль стадии — метка, исполняет её `tester` или его субагенты | шаблон держит три роли; размножение чартеров увеличивает поверхность без гейта | добавить четыре чартера (дублирование tester.md) | accepted | frame | 2026-11-29 |  |
 | D-005 | 1 | Валидатор не требует `updated` и секцию стадий для архивных изменений и `examples/` вне change-контекста | это исторические данные; иначе обновление шаблона делает CI красным на прошлом | миграция архива (переписывание истории) | accepted | frame | 2026-11-29 |  |
 | D-006 | 1 | Канонический ключ — `x-verify-stages`; алиас `verify_stages` поддерживается, но документируется как вызывающий предупреждение коробки | `openspec validate` предупреждает о неизвестном ключе и советует `x-`-префикс; R-002 закрыт без отказа от per-change настройки | перенести настройку в `openspec/config.yaml` (теряется opt-in на изменение); только `verify_stages` (предупреждение в каждом проекте) | accepted | plan | 2026-11-29 |  |
+| D-007 | 1 | release | AC-1…AC-11 подтверждены независимой проверкой, блокеров и дефектов нет, остаточный риск R-006 принят | no-release до дополнительной ручной проверки — отклонено, покрытие достаточное | accepted | verify | 2026-11-29 |  |
+| D-008 | 1 | Сохранить freshness и opt-in стадии без изменений | метрики frame достигнуты, AC-1…AC-11 подтверждены, блокеров нет | свежесть по git HEAD — отклонено (зависимость от репозитория) | accepted | learn | 2026-11-29 |  |
+| D-009 | 1 | Non-goals остаются non-goals: гранулярные skip-виды и `restore` не переносим | за цикл не появилось потребителя и гейта для них | перенести «на будущее» — отклонено (D-001) | accepted | learn | 2026-11-29 |  |
+| D-010 | 1 | Принять результат и архивировать изменение | цикл замкнут, открытые пункты закрыты или перенесены в 40-learn, `--final` зелёный | оставить активным до iter-02 — отклонено: backlog вынесен отдельно | accepted | learn | 2026-11-29 |  |
 
 ## Риски
 
 | ID | Iteration | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус | Шаг |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-001 | 1 | Ужесточение сломает существующие активные циклы и архив | medium | high | поля необязательны, архив пропускается, прогон `--all --include-archive` | developer | mitigated | frame |
+| R-001 | 1 | Ужесточение сломает существующие активные циклы и архив | medium | high | поля необязательны, архив пропускается, прогон `--all --include-archive` | developer | closed | frame |
 | R-002 | 1 | Коробочный `openspec validate` отвергнет `verify_stages` в `.openspec.yaml` | low | high | проверить в Plan/Build; при отказе перенести настройку в `openspec/config.yaml` | developer | closed | frame |
-| R-003 | 1 | `updated` забывают обновлять, метка врёт | medium | medium | warning при отсутствии, раздел «Как фиксировать» в SKILL, проверка в гейте | developer | mitigated | frame |
-| R-004 | 1 | Стадии превратятся в формальный `skip` | low | medium | требование содержательного обоснования, предупреждение о стадии вне списка | developer | mitigated | frame |
+| R-003 | 1 | `updated` забывают обновлять, метка врёт | medium | medium | warning при отсутствии, раздел «Как фиксировать» в SKILL, проверка в гейте | developer | closed | frame |
+| R-004 | 1 | Стадии превратятся в формальный `skip` | low | medium | требование содержательного обоснования, предупреждение о стадии вне списка | developer | closed | frame |
 | R-005 | 1 | Алиас `verify_stages` без `x-` снова вызовет предупреждение `openspec validate` | low | low | канонический ключ в документации и шаблоне — `x-verify-stages`; алиас явно назван legacy | developer | closed | plan |
+| R-006 | 1 | Свежесть сравнивается только по timestamp: ручная правка без обновления `updated` или расхождение часов останется незамеченной | low | medium | предупреждение при отсутствии метки и документированное правило «обновляй `updated` при каждой правке» в SKILL/AGENTS | developer | accepted | verify |
+| R-007 | 1 | Статусная правка (чекбоксы критериев, `status`) без бампа `updated` не видна валидатору: verify остаётся «свежим» при изменённом frame | medium | low | правило «`updated` — для содержательных правок» зафиксировано в 40-learn, уточнение вынесено в T-009 | developer | accepted | learn |
 
 ## Журнал шагов
 
@@ -47,5 +55,5 @@
 | 1 | frame | `iter-01/00-frame.md` | product-owner | complete | 2026-11-29 | Гейт frame пройден |
 | 1 | plan | `iter-01/10-plan.md` | developer | complete | 2026-11-29 | Дизайн A–D, 7 задач |
 | 1 | build | `iter-01/20-build.md` | developer | complete | 2026-11-29 | 5 коммитов, 80 тестов, make check |
-| 1 | verify | `iter-01/30-verify.md` | tester | pending |  |  |
-| 1 | learn | `iter-01/40-learn.md` | product-owner | pending |  |  |
+| 1 | verify | `iter-01/30-verify.md` | tester | complete | 2026-11-29 | Независимый тестировщик: все AC прослежены, дефектов нет, release (D-007) |
+| 1 | learn | `iter-01/40-learn.md` | product-owner | complete | 2026-11-29 | Метрики сверены (trace 11/11, evidence 7/7, 0 self-verify); AC отмечены; backlog T-008, T-009; D-008…D-010 |
