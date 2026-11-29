@@ -29,8 +29,9 @@ description: Ведёт пошаговый feedback-loop для изменени
 design/tasks, гейт plan — 20-build.
 
 Создание изменения — `openspec new change <name>` (создаёт только каталог с
-`.openspec.yaml`, артефакты создаёт агент); архивация — `openspec archive
-<change> -y` после гейта archive.
+`.openspec.yaml`, артефакты создаёт агент); архивация — `sh
+scripts/archive-change.sh <change>` после гейта archive. Прямой `openspec
+archive` гейт обходит и в процессе не используется.
 
 ## Куда писать
 

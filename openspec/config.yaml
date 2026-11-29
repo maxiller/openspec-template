@@ -53,6 +53,7 @@ operations:
       - "Не отключай и не ослабляй тесты, линтеры и проверки безопасности."
   archive:
     guidance:
+      - "Архивируй только через sh scripts/archive-change.sh <change>: он проходит гейт archive, вызывает openspec archive и проверяет результат."
       - "Перед архивом пройди --gate archive (он равен --final), когда все шаги complete, открытые пункты перенесены, tasks.md закрыт."
       - "Гейт archive отклоняет verify, который старше проверенных артефактов: перезапусти verify после последней правки."
       - "Требуй завершённый 40-learn.md и пройденный scripts/verify-feedback.py."
