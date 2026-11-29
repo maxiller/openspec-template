@@ -89,13 +89,25 @@ Verify-субагент получает Build только как артефа�
 | Frame | `--change <c> --gate frame` | `00-frame.md` complete; есть проблема, метрики, scope, критерии |
 | Plan | `--change <c> --gate plan` | + `10-plan.md` complete; задачи с DoD, решения, риски |
 | Build | `--change <c> --gate build` | + `20-build.md` complete; доказательства и коммиты по задачам |
-| Verify | `--change <c> --gate verify` | + `30-verify.md` complete; независимость, трассировка `AC-*` |
+| Verify | `--change <c> --gate verify` | + `30-verify.md` complete; независимость, трассировка `AC-*`, verify не старше frame/plan/build, объявленные стадии |
 | Learn | `--change <c> --gate learn` | + `40-learn.md` complete; метрики сверены, есть вход цикла |
 | Apply | `--change <c> --gate apply` | frame complete, ledger, содержательный `proposal.md` и `specs/` **или** `skip_specs: true` |
 | Archive | `--change <c> --gate archive` | ровно `--final`: все шаги complete, открытые пункты перенесены, `tasks.md` закрыт |
 
 Все гейты — часть `scripts/verify-feedback.py`. `--gate archive` не может быть
 мягче `--final`. Перед архивом также обязателен `--final`.
+
+### Свежесть и стадии
+
+- `updated` (ISO 8601) в frontmatter каждого артефакта шага. Если frame, plan
+  или build обновлён позже завершённого verify — гейт verify/archive падает.
+  Поле необязательно: без него валидатор предупреждает, но не блокирует.
+- `x-verify-stages` в `.openspec.yaml` изменения включает многостадийный verify
+  (`spec`, `code`, `security`, `qa`). Тогда в `30-verify.md` нужна секция
+  «Стадии проверки» с вердиктами `pass`/`skip`/`fail`; `fail` — блокер, `skip`
+  требует обоснования. Без объявления секция необязательна. Канонический ключ
+  с префиксом `x-`, потому что голый `verify_stages` даёт предупреждение
+  коробочного `openspec validate` (алиас поддерживается).
 
 ## Trivial и `skip_specs`
 

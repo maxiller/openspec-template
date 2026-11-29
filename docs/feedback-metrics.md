@@ -14,6 +14,8 @@
 | Самоподтверждение | Доля verify, где верификатор совпал с автором Build/Plan | 0% |
 | Готовность к архиву | Доля изменений, проходящих `--final` | Растёт |
 | Время до verify | Время от Build complete до Verify complete | Не растёт |
+| Свежесть проверки | Доля завершённых verify, которые не старше проверенных frame/plan/build | 100% |
+| Полнота стадий | Доля изменений с `x-verify-stages`, где все объявленные стадии имеют вердикт | 100% |
 | Дефекты после релиза | Дефекты, найденные вне цикла, на изменение | Снижается |
 
 ## Как собирать
@@ -25,6 +27,9 @@
   (`ready_to_archive`) и время до verify. Валидность считается без `--final`,
   поэтому незавершённое изменение не выглядит «сломанным».
 - Строгая проверка формы и гейтов: `python3 scripts/verify-feedback.py --all --include-archive`.
+- Свежесть и стадии машинно видны в гейтах: `--gate verify` падает, если
+  `updated` verify старше build/plan/frame, и если объявленная стадия
+  отсутствует или имеет `fail`/необоснованный `skip`.
 - Гейт шага: `python3 scripts/verify-feedback.py --change <change> --gate <step>`
   (`frame|plan|build|verify|learn`).
 - Гейт перед `apply`: `python3 scripts/verify-feedback.py --change <change> --gate apply`.
