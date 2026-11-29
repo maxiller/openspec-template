@@ -464,6 +464,51 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.assertEqual(rows, [])
         self.assertEqual(result.errors, [])
 
+    def test_description_starting_with_none_word_is_content(self) -> None:
+        # F2: "Нет …" / "No …" may open a real description.
+        self.assertFalse(
+            verify_feedback.is_placeholder("Нет теста на пустое имя")
+        )
+        self.assertFalse(verify_feedback.is_placeholder("No retry on timeout"))
+        self.assertFalse(verify_feedback.is_placeholder("Нет UI-теста"))
+        # Explicit "none" markers are still recognized.
+        for marker in ("нет", "Нет задач", "нет входов", "No entries", "—", "n/a"):
+            self.assertTrue(
+                verify_feedback.is_placeholder(marker), f"{marker!r} not a marker"
+            )
+
+    def test_row_described_as_none_phrase_is_substantive(self) -> None:
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            "| R-001 | Нет теста на пустое имя | средняя | высокое | тест | Dev | open |",
+        ]
+        rows = verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Риски",
+            lines,
+            verify_feedback.RISKS_REQUIRED,
+            True,
+            primary="Риск",
+        )
+        self.assertEqual(result.errors, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["ID"], "R-001")
+
+    def test_comparison_signs_are_substantive(self) -> None:
+        # F9: angle brackets as comparison signs are ordinary prose.
+        self.assertTrue(
+            verify_feedback.is_substantive("время ответа > 200 мс", min_length=8)
+        )
+        self.assertTrue(verify_feedback.is_substantive("retry < 3 s", min_length=8))
+        # A template placeholder is not.
+        self.assertFalse(
+            verify_feedback.is_substantive("iteration: <NN>", min_length=8)
+        )
+        self.assertFalse(verify_feedback.is_substantive("<change>", min_length=8))
+
     def test_empty_table_without_none_row_is_error(self) -> None:
         result = verify_feedback.Result()
         lines = [

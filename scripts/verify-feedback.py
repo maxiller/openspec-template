@@ -131,6 +131,16 @@ BUILD_EVIDENCE_MIN_LENGTH = 8
 STAGE_EVIDENCE_MIN_LENGTH = BUILD_EVIDENCE_MIN_LENGTH
 # A row whose primary/descriptive cell is one of these is an explicit "none".
 PLACEHOLDER_TOKENS = {"", "—", "–", "-", "нет", "no", "none", "n/a", "na", "tbd", "тбд", "null"}
+# An explicit "none" marker may name what is absent ("нет задач", "No entries").
+# Only a cell that *is* a marker counts: a sentence that merely starts with
+# "Нет" ("Нет теста на пустое имя") describes a real item.
+NONE_MARKER_RE = re.compile(
+    r"^(?:нет|no|none)"
+    r"(?:\s+(?:задач\w*|задача|решен\w*|решение|риск\w*|вход\w*|пункт\w*"
+    r"|item\w*|entr\w*|task\w*|decision\w*|risk\w*|input\w*))?$"
+)
+# A template placeholder is a short angle-bracket token, not any comparison.
+TEMPLATE_PLACEHOLDER_RE = re.compile(r"<[^<>\n]{1,80}>")
 # Which column decides whether a table row is real or an explicit "none" row.
 SECTION_PRIMARY = {
     "Задачи": "Задача",
@@ -304,16 +314,21 @@ def extract_criteria(path: Path) -> list[str]:
 
 
 def is_placeholder(value: str) -> bool:
-    """True for explicit "none" markers such as —, -, нет, none, n/a."""
+    """True for explicit "none" markers such as —, -, нет, none, n/a.
+
+    The marker must be the whole cell, optionally naming the category it
+    describes ("нет задач", "No entries"). A descriptive sentence that merely
+    begins with "Нет"/"No" is real content, not a "none" row.
+    """
     text = value.strip().lower()
     if text in PLACEHOLDER_TOKENS:
         return True
     if text.startswith("—") or text.startswith("–"):
         return True
-    return bool(re.match(r"^(нет|no|none)\b", text))
+    return bool(NONE_MARKER_RE.match(text))
 
 
-TEMPLATE_PLACEHOLDER_RE = re.compile(r"<[^>\n]+>")
+TEMPLATE_PLACEHOLDER_RE = re.compile(r"<[^<>\n]{1,80}>")
 
 
 def is_unfilled_template(frontmatter: dict[str, str]) -> bool:
@@ -1005,10 +1020,16 @@ def collect_ids(rows_by_step: dict[str, dict[str, list[dict[str, str]]]]) -> set
 
 
 def is_substantive(text: str, min_length: int = WAIVER_REASON_MIN_LENGTH) -> bool:
+    """True for real content, not filler or an unfilled template.
+
+    Only a template placeholder (a short angle-bracket token such as
+    ``<change>``) marks a template. Angle brackets used as comparison signs,
+    e.g. "timeout < 3 s", are ordinary prose and stay substantive.
+    """
     value = text.strip()
     if len(value) < min_length:
         return False
-    if "<" in value or ">" in value:
+    if TEMPLATE_PLACEHOLDER_RE.search(value):
         return False
     if value.lower() in {"todo", "tbd", "n/a", "na", "-", "—"}:
         return False
