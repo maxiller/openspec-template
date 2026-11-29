@@ -1,0 +1,121 @@
+#!/bin/sh
+# Verify that openspec/config.yaml actually reaches the CLI.
+#
+# A guidance entry written as a plain scalar that contains ": " is parsed by
+# the CLI as a mapping, the whole operation is dropped, and the agent never
+# sees the framework's instructions for apply/archive. The failure is silent:
+# commands still work, only a line on stderr hints at it.
+#
+# The check runs the real CLI against a throwaway copy of the project config
+# and compares what the project declares with what the CLI reports.
+#
+#   sh scripts/check-config-injection.sh
+#
+# Exits 0 when the CLI is absent (the check needs a CLI to be meaningful and
+# CI always has one).
+set -eu
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+config="$repo/openspec/config.yaml"
+
+if [ ! -f "$config" ]; then
+  echo "check-config-injection: $config not found" >&2
+  exit 1
+fi
+
+openspec_bin="${OPENSPEC:-}"
+if [ -z "$openspec_bin" ]; then
+  if command -v openspec >/dev/null 2>&1; then
+    openspec_bin="openspec"
+  elif [ -x "$repo/node_modules/.bin/openspec" ]; then
+    openspec_bin="$repo/node_modules/.bin/openspec"
+  fi
+fi
+if [ -z "$openspec_bin" ]; then
+  echo "check-config-injection: openspec CLI not found; skipping"
+  exit 0
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/openspec"
+cp "$config" "$work/openspec/config.yaml"
+
+if ! (cd "$work" && "$openspec_bin" new change injection-probe >/dev/null 2>&1); then
+  echo "check-config-injection: could not scaffold a probe change" >&2
+  exit 1
+fi
+
+status=0
+for operation in apply archive; do
+  if ! (cd "$work" && "$openspec_bin" instructions "$operation" \
+      --change injection-probe --json) >"$work/$operation.json" 2>"$work/$operation.err"; then
+    echo "check-config-injection: openspec instructions $operation failed" >&2
+    cat "$work/$operation.err" >&2
+    status=1
+    continue
+  fi
+  if ! python3 - "$operation" "$config" "$work/$operation.json" "$work/$operation.err" <<'PY'
+import json
+import re
+import sys
+
+operation, config_path, json_path, err_path = sys.argv[1:5]
+failed = False
+
+stderr_text = open(err_path, encoding="utf-8").read()
+if "ignoring" in stderr_text and "guidance" in stderr_text:
+    print(
+        f"check-config-injection: CLI dropped operation guidance for '{operation}':\n"
+        + stderr_text.strip(),
+        file=sys.stderr,
+    )
+    failed = True
+
+# Count what the project declares for this operation. The block is
+# "  <operation>:" followed by "    guidance:" and "      - ..." items.
+declared = 0
+in_operation = in_guidance = False
+for line in open(config_path, encoding="utf-8").read().splitlines():
+    if re.match(rf"^  {operation}:\s*$", line):
+        in_operation, in_guidance = True, False
+        continue
+    if in_operation and re.match(r"^  [a-z]", line):
+        in_operation = in_guidance = False
+        continue
+    if in_operation and re.match(r"^    guidance:\s*$", line):
+        in_guidance = True
+        continue
+    if in_guidance and re.match(r"^      - ", line):
+        declared += 1
+        continue
+    if in_guidance and line.strip() and not line.startswith("      "):
+        in_operation = in_guidance = False
+
+payload = json.load(open(json_path, encoding="utf-8"))
+applied = payload.get("operationGuidance") or []
+if declared != len(applied):
+    print(
+        f"check-config-injection: '{operation}' declares {declared} guidance "
+        f"entries but the CLI applied {len(applied)}",
+        file=sys.stderr,
+    )
+    failed = True
+elif declared == 0:
+    print(
+        f"check-config-injection: '{operation}' declares no guidance; the "
+        "project contract is empty",
+        file=sys.stderr,
+    )
+    failed = True
+sys.exit(1 if failed else 0)
+PY
+  then
+    status=1
+  fi
+done
+
+if [ "$status" -ne 0 ]; then
+  exit 1
+fi
+echo "check-config-injection: guidance reaches the CLI for apply and archive"

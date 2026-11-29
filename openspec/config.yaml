@@ -44,19 +44,19 @@ rules:
 operations:
   apply:
     guidance:
-      - Перед apply пройди гейт командой python3 scripts/verify-feedback.py --change <change> --gate apply.
-      - Артефакты, сгенерированные коробочными скиллами, считаются draft — proposal/specs дорабатываются на frame, design/tasks — на plan.
-      - Веди работу по feedback-loop и обновляй ledger.md после каждого шага.
-      - Заполняй `updated` (ISO 8601) при каждой правке артефакта шага: гейт verify сверяет свежесть с frame/plan/build.
-      - Если объявлен `x-verify-stages` в .openspec.yaml, в 30-verify.md нужна секция «Стадии проверки»; вердикт fail — блокер, skip требует причины.
-      - Перед коммитом запускай релевантные тесты и проверки.
-      - Не отключай и не ослабляй тесты, линтеры и проверки безопасности.
+      - "Перед apply пройди гейт командой python3 scripts/verify-feedback.py --change <change> --gate apply."
+      - "Артефакты, сгенерированные коробочными скиллами, считаются draft — proposal/specs дорабатываются на frame, design/tasks — на plan."
+      - "Веди работу по feedback-loop и обновляй ledger.md после каждого шага."
+      - "Заполняй `updated` (ISO 8601) при каждой правке артефакта шага: гейт verify сверяет свежесть с frame/plan/build."
+      - "Если объявлен `x-verify-stages` в .openspec.yaml, в 30-verify.md нужна секция «Стадии проверки»; вердикт fail — блокер, skip требует причины."
+      - "Перед коммитом запускай релевантные тесты и проверки."
+      - "Не отключай и не ослабляй тесты, линтеры и проверки безопасности."
   archive:
     guidance:
-      - Перед архивом пройди --gate archive (он равен --final), когда все шаги complete, открытые пункты перенесены, tasks.md закрыт.
-      - Гейт archive отклоняет verify, который старше проверенных артефактов: перезапусти verify после последней правки.
-      - Требуй завершённый 40-learn.md и пройденный scripts/verify-feedback.py.
-      - Сверь фактические метрики с frame и зафиксируй вход следующего цикла.
+      - "Перед архивом пройди --gate archive (он равен --final), когда все шаги complete, открытые пункты перенесены, tasks.md закрыт."
+      - "Гейт archive отклоняет verify, который старше проверенных артефактов: перезапусти verify после последней правки."
+      - "Требуй завершённый 40-learn.md и пройденный scripts/verify-feedback.py."
+      - "Сверь фактические метрики с frame и зафиксируй вход следующего цикла."
 
 # Uncomment only when the team keeps OpenSpec skills inside this repository
 # (for example, for GitHub's hosted Copilot agent). See README.md.

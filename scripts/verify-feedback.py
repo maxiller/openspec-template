@@ -1559,6 +1559,8 @@ def resolve_feedback(args: argparse.Namespace) -> list[tuple[Path, Path | None]]
         return [(path, change_dir)]
     root = Path(args.root)
     changes = root / "openspec" / "changes"
+    if getattr(args, "archived_only", False):
+        return archived_feedback_dirs(changes)
     if args.change:
         change_dir = changes / args.change
         return [(change_dir / "feedback", change_dir)]
@@ -1682,6 +1684,11 @@ def main() -> int:
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--change", help="имя изменения в openspec/changes")
     target.add_argument("--all", action="store_true", help="все активные изменения")
+    target.add_argument(
+        "--archived-only",
+        action="store_true",
+        help="только архивные изменения, в строгом режиме (исторические данные)",
+    )
     target.add_argument("--path", help="путь к каталогу feedback")
     parser.add_argument("--root", default=".", help="корень проекта")
     parser.add_argument("--final", action="store_true", help="финальная проверка перед архивом")
@@ -1702,6 +1709,12 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.gate == "archive":
+        args.final = True
+
+    if getattr(args, "archived_only", False):
+        # Archived cycles are historical data, but a half-finished archive is
+        # still a broken cycle: check them in strict mode without dragging
+        # active, in-progress changes into --final.
         args.final = True
 
     if args.gate in (*STEP_GATES, "apply"):

@@ -152,6 +152,28 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate(change_dir=change_dir)
         self.assert_error(result, "нельзя применять при изменённых specs")
 
+    def test_archived_only_selects_archived_cycles(self) -> None:
+        # archive-check must not drag active cycles into --final.
+        changes = self.root / "openspec" / "changes"
+        active = changes / "active" / "feedback"
+        archived = changes / "archive" / "2026-01-01-done" / "feedback"
+        active.mkdir(parents=True)
+        archived.mkdir(parents=True)
+        args = type(
+            "Args",
+            (),
+            {
+                "path": None,
+                "root": str(self.root),
+                "change": None,
+                "all": False,
+                "include_archive": False,
+                "archived_only": True,
+            },
+        )()
+        targets = verify_feedback.resolve_feedback(args)
+        self.assertEqual([feedback for feedback, _ in targets], [archived])
+
     def test_declared_store_is_reported(self) -> None:
         # F13: the validator only knows repo-local openspec/changes.
         root = self.root / "project"
