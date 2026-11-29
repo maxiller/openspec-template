@@ -328,6 +328,15 @@ python3 scripts/verify-feedback.py --all
 # включая архив, для метрик
 python3 scripts/verify-feedback.py --all --include-archive
 
+# только архивные циклы, строго (то, что делает make archive-check)
+python3 scripts/verify-feedback.py --archived-only
+
+# конфигурация действительно доходит до CLI
+sh scripts/check-config-injection.sh
+
+# архивация через гейт (единственный санкционированный путь)
+sh scripts/archive-change.sh <change>
+
 # отчёт по метрикам цикла (текст или JSON)
 python3 scripts/feedback-report.py --all --include-archive
 python3 scripts/feedback-report.py --all --json
@@ -354,6 +363,14 @@ Python 3.9 и 3.12. Метрики пилота описаны в `docs/feedback
 
 ## Ограничения и нюансы
 
+- **Store-режим не поддерживается.** `verify-feedback.py` ищет цикл только в
+  `<root>/openspec/changes`. Если проект объявляет `store:` в
+  `openspec/config.yaml`, команды `--all`, `--final` и `--gate` завершаются
+  ошибкой с объяснением (`--path` работает).
+- **Без CLI `make check` падает.** Это намеренно: молчаливое «проверки
+  пропущены» — это сломанный гейт. `ALLOW_MISSING_OPENSPEC=1` возвращает пропуск.
+- **Архивация — только `scripts/archive-change.sh`.** Прямой `openspec archive`
+  гейт обходит; `make archive-check` проверяет полученные архивы строго.
 - `openspec init --copilot-cloud` может дописать `githubCopilot` в
   `config.yaml`.
 - `openspec update` заменяет только известные встроенные скиллы; кастомные
@@ -383,12 +400,18 @@ openspec update
 
 | Компонент | Минимум | Проверено |
 | --- | --- | --- |
-| OpenSpec CLI | 2.1.0 | 2.1.1 |
+| OpenSpec CLI | 2.1.0 | 2.1.x, 2.2.x (CI: 2.1.1 и 2.2.0) |
 | Python | 3.9 | 3.9, 3.12 |
 | Node.js (для `npm install -g`) | 22.20.0 | 22.20.0 |
 
 Минимум CLI проверяется при инициализации: `scripts/init_project.py` отклоняет
 устаревшую версию до запуска `openspec init`.
+
+Проверенный диапазон — то, что блокирует CI. Версии выше него тестируются
+advisory-джобом (`@latest`): его падение не блокирует PR, но видно сразу, без
+ожидания релиза CLI. Если вы ставите более новый CLI, прогоните `make check`:
+он включает `make config-check`, который ловит изменившийся формат вставки
+конфигурации.
 
 Шаблон версионируется по [SemVer](https://semver.org/lang/ru/): текущая версия
 в `VERSION`, история — в `CHANGELOG.md`. Релиз — это коммит с обновлённым
