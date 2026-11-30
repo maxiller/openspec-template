@@ -1,0 +1,66 @@
+# Project delta for the OpenSpec framework.
+#
+# This file is the only place for project-level customization. It is committed
+# with the repository and is not overwritten by `openspec init` or
+# `openspec update`. Exception: `openspec init --copilot-cloud` may append the
+# `githubCopilot` setting when explicitly requested.
+#
+# Keep this file short: enabled text is injected into the agent's context on
+# every artifact, apply, and archive run. Comments are not sent to the agent.
+schema: spec-driven
+
+context: |
+  Перед любым действием прочитай AGENTS.md (начальный индекс) и
+  .agents/skills/feedback-loop/SKILL.md — этот слой обязателен поверх OpenSpec.
+  Работай по процессу feedback-loop: frame → plan → build → verify → learn.
+  Артефакты цикла лежат в openspec/changes/<change>/feedback/iter-NN/,
+  накопительный реестр — feedback/ledger.md.
+  Делегируй каждый шаг субагенту с ролью шага ради чистоты контекста:
+  frame/learn — product-owner, plan/build — developer, verify — независимый tester.
+  Перед шагом прочитай чартер своей роли в .agents/agents/<role>.md.
+  В каждом шаге фиксируй задачи, решения и риски; следующий шаг обязан учесть
+  ID открытых пунктов предыдущего.
+  Ничего не удаляй: меняй статус. Не ослабляй тесты, линтеры и проверки.
+  Один коммит — одна законченная функция или её часть.
+  Шаг завершён только при наличии воспроизводимого доказательства.
+  Проверку (verify) выполняет независимый агент, сессия или человек.
+
+rules:
+  proposal:
+    - Начинай с проблемы и доказательств, а не с решения.
+    - "Сохраняй заголовки коробочного шаблона `## Why` и `## What Changes`: без них `openspec archive` предупреждает о пропущенных разделах. Проблема и доказательства — в `## Why`."
+    - Явно перечисли non-goals, допущения, риски и затронутые capabilities.
+    - Критерии приёмки должны быть проверяемыми — «при условии X, когда Y, тогда Z».
+  specs:
+    - На каждое требование — минимум один сценарий.
+    - Сценарии должны быть тестируемыми и не содержать деталей реализации.
+  design:
+    - Для каждого значимого решения укажи альтернативы и trade-offs.
+    - Опиши миграции, откат, наблюдаемость и риски.
+  tasks:
+    - Каждая задача имеет критерий готовности и проверку.
+    - Каждая задача ссылается на требование или критерий приёмки.
+    - Завершай задачу коммитом по правилам CONTRIBUTING.md.
+
+operations:
+  apply:
+    guidance:
+      - "Перед apply пройди гейт командой python3 scripts/verify-feedback.py --change <change> --gate apply."
+      - "Артефакты, сгенерированные коробочными скиллами, считаются draft — proposal/specs дорабатываются на frame, design/tasks — на plan."
+      - "Веди работу по feedback-loop и обновляй ledger.md после каждого шага."
+      - "Заполняй `updated` (ISO 8601) при каждой правке артефакта шага: гейт verify сверяет свежесть с frame/plan/build."
+      - "Если объявлен `x-verify-stages` в .openspec.yaml, в 30-verify.md нужна секция «Стадии проверки»; вердикт fail — блокер, skip требует причины."
+      - "Перед коммитом запускай релевантные тесты и проверки."
+      - "Не отключай и не ослабляй тесты, линтеры и проверки безопасности."
+  archive:
+    guidance:
+      - "Архивируй только через sh scripts/archive-change.sh <change>: он проходит гейт archive, вызывает openspec archive и проверяет результат."
+      - "Перед архивом пройди --gate archive (он равен --final), когда все шаги complete, открытые пункты перенесены, tasks.md закрыт."
+      - "Гейт archive отклоняет verify, который старше проверенных артефактов: перезапусти verify после последней правки."
+      - "Требуй завершённый 40-learn.md и пройденный scripts/verify-feedback.py."
+      - "Сверь фактические метрики с frame и зафиксируй вход следующего цикла."
+
+# Uncomment only when the team keeps OpenSpec skills inside this repository
+# (for example, for GitHub's hosted Copilot agent). See README.md.
+#
+# skillsScope: project

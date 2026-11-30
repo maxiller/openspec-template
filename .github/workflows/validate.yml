@@ -1,0 +1,209 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "feat/**"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every version listed here is a supported, blocking target: a red run
+        # means a real incompatibility with a CLI someone can install today.
+        openspec-version: ["2.1.1", "2.2.0"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.20.0"
+
+      - name: Install OpenSpec ${{ matrix.openspec-version }}
+        run: npm install -g @fission-ai/openspec@${{ matrix.openspec-version }}
+
+      - name: Validate project schemas
+        run: |
+          if [ -d openspec/schemas ]; then
+            for dir in openspec/schemas/*/; do
+              [ -d "$dir" ] || continue
+              name="$(basename "$dir")"
+              openspec schema validate "$name"
+            done
+          fi
+
+      - name: Validate OpenSpec items
+        run: openspec validate --all --strict
+
+      - name: Project config must reach the CLI
+        run: sh scripts/check-config-injection.sh
+
+      - name: Validate feedback example
+        run: python3 scripts/verify-feedback.py --path examples/feedback --final
+
+      - name: Report feedback example
+        run: python3 scripts/feedback-report.py --path examples/feedback
+
+      - name: Validate active feedback
+        run: python3 scripts/verify-feedback.py --all
+
+      - name: Validate archived cycles in strict mode
+        run: python3 scripts/verify-feedback.py --archived-only
+
+      - name: Smoke test fresh change gates
+        run: sh scripts/smoke-gates.sh
+
+      - name: Simulate init
+        run: |
+          openspec init --tools none --no-animation
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --porcelain
+            echo "::error::init produced unignored changes"
+            exit 1
+          fi
+
+      - name: Test bootstrap script
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/template"
+          cd "$tmp/template"
+          rm -rf .git
+          git init -q
+          ./scripts/init-project.sh --tools none --no-animation
+          # A generated project must not inherit the template's own specs or
+          # archived cycles: only the keep files may survive under openspec/.
+          extra="$(find openspec/specs openspec/changes -type f ! -name .gitkeep)"
+          if [ -n "$extra" ]; then
+            echo "$extra"
+            echo "::error::template artifacts survived init-project.sh"
+            exit 1
+          fi
+          if grep -q 'openspec-template:template-only' .gitignore; then
+            echo "::error::template-only ignore block was not removed"
+            exit 1
+          fi
+          test -d openspec/specs
+          test -d openspec/changes
+          if git check-ignore openspec/specs openspec/changes | grep -q .; then
+            echo "::error::specs/changes are still ignored after init"
+            exit 1
+          fi
+          if [ "$(git config --get core.hooksPath)" != ".githooks" ]; then
+            echo "::error::pre-commit hook was not installed (core.hooksPath)"
+            exit 1
+          fi
+          test -x .githooks/pre-commit
+          # Idempotency: a second run must not fail or change the hook config.
+          ./scripts/init-project.sh --tools none --no-animation
+          test "$(git config --get core.hooksPath)" = ".githooks"
+
+      - name: Test bootstrap script (project scope with skills)
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/skills"
+          cd "$tmp/skills"
+          rm -rf .git
+          git init -q
+          ./scripts/init-project.sh --scope project --tools github-copilot --no-animation
+          # After init the CLI-generated openspec-* skills must exist and be
+          # versioned (the template-only ignore block is gone).
+          test -d .agents/skills/openspec-propose
+          if git check-ignore .agents/skills/openspec-propose; then
+            echo "::error::openspec-* skills are still ignored after init"
+            exit 1
+          fi
+
+      - name: openspec update must not touch framework
+        run: |
+          tmp="$(mktemp -d)"
+          cp -R . "$tmp/update"
+          cd "$tmp/update"
+          rm -rf .git
+          git init -q
+          ./scripts/init-project.sh --tools none --no-animation
+          find .agents/skills/feedback-loop .agents/agents scripts .githooks \
+            AGENTS.md openspec/config.yaml -type f | sort | xargs shasum \
+            > "$tmp/before.txt"
+          openspec update
+          find .agents/skills/feedback-loop .agents/agents scripts .githooks \
+            AGENTS.md openspec/config.yaml -type f | sort | xargs shasum \
+            > "$tmp/after.txt"
+          if ! diff -u "$tmp/before.txt" "$tmp/after.txt"; then
+            echo "::error::openspec update modified framework files"
+            exit 1
+          fi
+
+      - name: Docs must not reference non-existent CLI commands
+        run: |
+          # openspec 2.1.1 has no `openspec propose` / `openspec apply` commands.
+          # Lines that explicitly discuss version 2.1.1 are allowed to quote
+          # them; generated openspec-* skills mention their own triggers.
+          bad="$(grep -rEn 'openspec (propose|apply)\b' \
+            README.md AGENTS.md CONTRIBUTING.md docs .agents scripts 2>/dev/null \
+            | grep -v '2\.1\.1' \
+            | grep -v '^\.agents/skills/openspec-' \
+            || true)"
+          if [ -n "$bad" ]; then
+            echo "::error::docs reference commands that do not exist in openspec 2.1.1:"
+            echo "$bad"
+            exit 1
+          fi
+
+  python:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 is the declared minimum in README, but ubuntu-latest (26.04)
+        # no longer ships it — setup-python fails with "version '3.9' was not
+        # found for Ubuntu 26.04". Keep the claim verified on the newest
+        # image that still has 3.9, and test the current interpreter where it
+        # belongs.
+        include:
+          - python-version: "3.9"
+            os: ubuntu-24.04
+          - python-version: "3.12"
+            os: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Unit test validator and report
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Validate feedback example
+        run: python3 scripts/verify-feedback.py --path examples/feedback --final
+
+      - name: Report feedback example
+        run: python3 scripts/feedback-report.py --path examples/feedback
+
+
+  # Advisory: the next CLI is not a supported target yet, but a break here
+  # should be visible early instead of on release day. It never blocks a PR.
+  validate-latest:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.20.0"
+
+      - name: Install latest OpenSpec
+        run: npm install -g @fission-ai/openspec@latest
+
+      - name: Validate against the latest CLI
+        run: |
+          openspec --version
+          openspec validate --all --strict
+          sh scripts/check-config-injection.sh
+          python3 scripts/verify-feedback.py --all
+          python3 scripts/verify-feedback.py --archived-only
