@@ -8,6 +8,27 @@ on:
       - "feat/**"
 
 jobs:
+  # main carries the product, not the history: one squash commit per release.
+  # A merge commit means someone published by hand, bypassing
+  # scripts/release-main.sh — refuse it instead of letting main drift.
+  main-history:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: main must not contain merge commits
+        run: |
+          merges="$(git log --merges --format='%h %s' HEAD)"
+          if [ -n "$merges" ]; then
+            echo "$merges"
+            echo "::error::main contains merge commits; release with scripts/release-main.sh"
+            exit 1
+          fi
+          echo "main history is linear"
+
   validate:
     runs-on: ubuntu-latest
     strategy:

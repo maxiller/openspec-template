@@ -143,6 +143,26 @@ Verify-субагент получает Build только как артефа�
 
 Роли не заменяют `openspec/config.yaml` и не дают дополнительных прав доступа.
 
+## Релиз
+
+`main` — ветка поставки: только код фреймворка, один squash-коммит на релиз,
+истории разработки там нет. Релиз идёт **только** через скрипт:
+
+```sh
+sh scripts/release-main.sh --dry-run   # план: версия, родитель, число файлов, тег
+sh scripts/release-main.sh             # публикация: один коммит, тег, ожидание CI
+sh scripts/release-main.sh --via-pr    # то же, но через PR и squash-merge
+```
+
+Скрипт сам проверяет предпосылки (чистое дерево, `VERSION` = верхняя секция
+`CHANGELOG`, свободный тег локально и на сервере), прогоняет `make check` на том
+дереве, которое публикует, и отправляет `--force-with-lease`: `main` — снимок,
+каждый релиз заменяет его единственный коммит. Прямой пуш в `main` ловит
+CI-джоба `main-history`: merge-коммит в истории `main` — ошибка.
+
+Версия меняется вручную (`VERSION` + секция в `CHANGELOG.md`) **до** запуска
+скрипта: скрипт не придумывает номер версии.
+
 ## Коммиты
 
 - Один коммит — одна законченная функция или её часть.
@@ -156,8 +176,7 @@ Verify-субагент получает Build только как артефа�
 ## Проверки
 
 - `make check` — все проверки одной командой (тесты, эталонный цикл, отчёт,
-  OpenSpec, smoke гейтов пресного изменения).
-- `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
+  OpenSpec, smoke гейтов пресного изменения).- `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
 - `python3 scripts/verify-feedback.py --change <change> --gate <step>` — гейт шага.
 - `python3 scripts/verify-feedback.py --all` — в CI и в `pre-commit`; изменение
   без `feedback/` при закрытых задачах — ошибка.
