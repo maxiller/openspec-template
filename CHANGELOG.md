@@ -5,6 +5,26 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.7.0] - 2026-12-01
+
+### Added
+
+- **The product owner searches for the best user path.** The charter now requires
+  the frame to compare at least two end-to-end paths from the user's trigger to
+  the outcome (steps, effort, error and drop-off risk), to pick one with a stated
+  reason, and to record the choice as a `D-###` decision whose "Alternatives"
+  column names the rejected paths — instead of accepting the first flow proposed
+  (`.agents/agents/product-owner.md`).
+
+### Changed
+
+- **The framework and its tooling are in English.** `AGENTS.md`, `README`,
+  `CONTRIBUTING`, the changelog, the role charters, the `feedback-loop` skill
+  with its templates, `docs/`, the reference cycle in `examples/`, the messages
+  of `scripts/*` and `openspec/config.yaml` were translated. The human-facing
+  documents keep a Russian copy next to the English original: `README.ru.md`,
+  `CONTRIBUTING.ru.md`, `CHANGELOG.ru.md`, `docs/feedback-metrics.ru.md`.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
