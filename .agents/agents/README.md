@@ -1,71 +1,72 @@
-# Агентские роли
+# Agent roles
 
-Канонические роли-чартеры для работы с OpenSpec. Они определяют зону
-ответственности, профессиональный стек и границы, но не заменяют
-`openspec/config.yaml` и не дают дополнительных прав доступа.
+Canonical role charters for working with OpenSpec. They define the area of
+responsibility, the professional stack, and the boundaries, but do not replace
+`openspec/config.yaml` and grant no additional access rights.
 
-| Роль | Файл | Основная ответственность |
+| Role | File | Main responsibility |
 | --- | --- | --- |
-| Владелец продукта | `product-owner.md` | Проблема, ценность, scope, приоритет, критерии приёмки, приёмка |
-| Разработчик | `developer.md` | Design, tasks, код, тесты, CI, безопасность, эксплуатация |
-| Тестировщик | `tester.md` | Независимая проверка, автотесты, риски, доказательства, release-решение |
+| Product owner | `product-owner.md` | Problem, value, scope, priority, acceptance criteria, acceptance |
+| Developer | `developer.md` | Design, tasks, code, tests, CI, security, operations |
+| Tester | `tester.md` | Independent verification, automated tests, risks, evidence, release decision |
 
-## Кто чем владеет в OpenSpec
+## Who owns what in OpenSpec
 
-| Артефакт | Владелец продукта | Разработчик | Тестировщик |
+| Artifact | Product owner | Developer | Tester |
 | --- | --- | --- | --- |
-| `proposal.md` | **Владеет** | Консультирует | Проверяет проверяемость |
-| `specs/` | Согласует | Реализует | Проверяет сценарии |
-| `design.md` | Ревьюит | **Владеет** | Ревьюит тестируемость |
-| `tasks.md` | Проверяет scope | **Владеет** | Проверяет тестовые задачи |
-| Реализация | Принимает | **Владеет** | Проверяет |
-| Верификация | Принимает решение | Исправляет | **Владеет** |
+| `proposal.md` | **Owns** | Advises | Checks verifiability |
+| `specs/` | Agrees | Implements | Checks scenarios |
+| `design.md` | Reviews | **Owns** | Reviews testability |
+| `tasks.md` | Checks scope | **Owns** | Checks test tasks |
+| Implementation | Accepts | **Owns** | Checks |
+| Verification | Makes the decision | Fixes | **Owns** |
 
-## Как подключить роль к инструменту
+## How to connect a role to a tool
 
-Роли лежат в `.agents/agents/` и не привязаны к конкретному AI-инструменту.
+Roles live in `.agents/agents/` and are not tied to a specific AI tool.
 
-- **Claude Code:** скопируйте или слинкуйте нужные файлы в `.claude/agents/`.
-- **OpenCode:** скопируйте в `.opencode/agent/`.
-- **Zed и другие:** укажите путь к файлу роли в профиле агента или добавьте его
-  содержимое в контекст задачи.
-- **Универсально:** явно попросите агента: «Работай по роли
-  `.agents/agents/tester.md`».
+- **Claude Code:** copy or symlink the needed files into `.claude/agents/`.
+- **OpenCode:** copy them into `.opencode/agent/`.
+- **Zed and others:** point to the role file path in the agent profile or add its
+  content to the task context.
+- **Universally:** ask the agent explicitly: "Work by the role in
+  `.agents/agents/tester.md`".
 
-Не все инструменты читают `.agents/agents/` автоматически. `AGENTS.md` в корне
-задаёт маршрутизацию по ролям для тех, кто его поддерживает.
+Not every tool reads `.agents/agents/` automatically. `AGENTS.md` at the root sets
+up role routing for those that support it.
 
 ## Feedback loop
 
-Пошаговый процесс лежит в `.agents/skills/feedback-loop/`:
+The step-by-step process lives in `.agents/skills/feedback-loop/`:
 frame → plan → build → verify → learn.
 
-| Шаг | Ведущая роль |
+| Step | Lead role |
 | --- | --- |
 | Frame | `product-owner` |
 | Plan | `developer` |
 | Build | `developer` |
 | Verify | `tester` |
-| Learn | `product-owner` при участии всех |
+| Learn | `product-owner` with everyone participating |
 
-Каждый шаг оставляет артефакт в `openspec/changes/<change>/feedback/iter-NN/` и
-обновляет `ledger.md` с задачами, решениями и рисками. Следующий шаг обязан
-учесть открытые пункты предыдущего. Перед архивом выполните
+Each step leaves an artifact in `openspec/changes/<change>/feedback/iter-NN/` and
+updates `ledger.md` with tasks, decisions, and risks. The next step must account
+for the previous step's open items. Before archiving, run
 `python3 scripts/verify-feedback.py --change <change> --final`.
 
-## Делегирование шага субагенту
+## Delegating a step to a subagent
 
-Каждый шаг выполняйте в отдельном контексте — делегируйте субагенту с ролью шага
-(`frame`/`learn` → `product-owner`, `plan`/`build` → `developer`, `verify` →
-независимый `tester`). Для Verify берите **другого** агента, чем Plan/Build, и
-передавайте только артефакты и доказательства, без истории рассуждений.
-В сообщении субагенту укажите: изменение и `iter-NN`; путь шага и артефакта;
-файлы для чтения с путями; открытые ID из `ledger.md`; команду гейта
-`--gate <step>`; что и кому передать дальше.
+Run every step in a separate context — delegate it to a subagent with the step's
+role (`frame`/`learn` → `product-owner`, `plan`/`build` → `developer`, `verify` →
+an independent `tester`). For Verify, take a **different** agent than Plan/Build
+and pass only artifacts and evidence, with no reasoning history. In the message to
+the subagent state: the change and `iter-NN`; the path of the step and its
+artifact; the files to read with their paths; the open IDs from `ledger.md`; the
+gate command `--gate <step>`; what to hand off next and to whom.
 
-## Правила совместной работы
+## Collaboration rules
 
-- Одна задача — одна ведущая роль; остальные подключаются как ревьюеры.
-- Передача между ролями оформляется артефактом, а не устным «я поправил».
-- Расхождение требований и реализации фиксируется, а не сглаживается.
-- Роли не ослабляют проверки и не расширяют scope без явного решения.
+- One task — one lead role; the others join as reviewers.
+- A handoff between roles is recorded as an artifact, not as a verbal "I fixed it".
+- A divergence between requirements and implementation is recorded, not smoothed
+  over.
+- Roles do not weaken checks or expand scope without an explicit decision.

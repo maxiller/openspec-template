@@ -15,76 +15,76 @@ next: 10-plan.md
 
 # Frame: add-password-reset
 
-## Входы
+## Inputs
 
 - proposal: `openspec/changes/add-password-reset/proposal.md`
-- спеки: `openspec/specs/auth/spec.md`
+- specs: `openspec/specs/auth/spec.md`
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
-| — | Нет предыдущего цикла | Это первая итерация |
+| — | No previous cycle | This is the first iteration |
 
-## Проблема
+## Problem
 
-Пользователи, забывшие пароль, не могут восстановить доступ и обращаются в
-поддержку. 12% обращений за месяц связаны со сбросом пароля.
+Users who forgot their password cannot regain access and contact support. 12% of
+support requests in the month relate to password reset.
 
-## Цель и метрики
+## Goal and metrics
 
-| Метрика | Текущее | Целевое | Контрметрика | Как измеряем |
+| Metric | Current | Target | Counter-metric | How we measure |
 | --- | --- | --- | --- | --- |
-| Доля успешных сбросов | 0% | 90% | Рост успешных входов после сброса не падает | Метрика auth.reset.success |
-| Обращения в поддержку | 12% | 5% | Рост повторных сбросов | Тикеты support |
+| Share of successful resets | 0% | 90% | Successful logins after reset do not drop | Metric auth.reset.success |
+| Support requests | 12% | 5% | Growth of repeated resets | Support tickets |
 
-## Scope и non-goals
+## Scope and non-goals
 
-- В scope: выдача токена, endpoint сброса, проверка истечения и одноразовости.
-- Вне scope: смена email, MFA, уведомления.
-- Затронутые capabilities: `auth`.
+- In scope: token issuance, the reset endpoint, expiry and one-time checks.
+- Out of scope: email change, MFA, notifications.
+- Affected capabilities: `auth`.
 
-## Допущения
+## Assumptions
 
-| Допущение | Уверенность | Как проверим |
+| Assumption | Confidence | How we verify |
 | --- | --- | --- |
-| У пользователя есть доступ к email | Высокая | Метрика доставки писем |
-| 15 минут достаточно для сброса | Средняя | Метрика успешных сбросов |
+| The user has access to email | High | Email delivery metric |
+| 15 minutes is enough to reset | Medium | Successful resets metric |
 
-## Критерии приёмки
+## Acceptance Criteria
 
-- [x] AC-1: При запросе сброса для существующего email создаётся одноразовый токен.
-- [x] AC-2: При переходе по ссылке с валидным токеном пароль меняется.
-- [x] AC-3: При истёкшем или использованном токене возвращается 410.
+- [x] AC-1: When a reset is requested for an existing email, a one-time token is created.
+- [x] AC-2: When the link with a valid token is opened, the password changes.
+- [x] AC-3: When the token is expired or already used, 410 is returned.
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Критерий готовности |
+| ID | Task | Owner | Status | Definition of done |
 | --- | --- | --- | --- | --- |
-| T-001 | Согласовать критерии сброса пароля | Product Owner | done | Критерии проверяемы |
+| T-001 | Agree on the password reset criteria | Product Owner | done | Criteria are verifiable |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Статус |
+| ID | Decision | Rationale | Alternatives | Status |
 | --- | --- | --- | --- | --- |
-| D-001 | TTL токена 15 минут | Ограничивает окно перебора | 5 и 60 минут | accepted |
+| D-001 | Token TTL of 15 minutes | Limits the brute-force window | 5 and 60 minutes | accepted |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| R-001 | Перебор токенов | Средняя | Высокое | TTL 15 минут, rate limit | Developer | mitigated |
+| R-001 | Token brute force | Medium | High | TTL 15 minutes, rate limit | Developer | mitigated |
 
-## Передача в Plan
+## Handoff to Plan
 
-- Что обязательно учесть: одноразовость токена и код 410.
-- Открытые вопросы: нет.
-- Блокеры: нет.
+- Must account for: one-time token and the 410 code.
+- Open questions: none.
+- Blockers: none.
 
-## Гейт шага
+## Step Gate
 
-- [x] Проблема сформулирована и подтверждена.
-- [x] Цель измерима, есть контрметрика.
-- [x] Scope и non-goals зафиксированы.
-- [x] Критерии приёмки проверяемы.
-- [x] Задачи, решения и риски внесены в `ledger.md`.
+- [x] Problem stated and confirmed.
+- [x] Goal is measurable and has a counter-metric.
+- [x] Scope and non-goals recorded.
+- [x] Acceptance criteria are verifiable.
+- [x] Tasks, decisions, and risks entered in `ledger.md`.

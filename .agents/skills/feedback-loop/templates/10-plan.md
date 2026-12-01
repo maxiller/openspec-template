@@ -1,14 +1,14 @@
 ---
 step: plan
-# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
+# iteration: iteration number (1, 2, ...; leading zeros allowed)
 iteration: <NN>
 change: <change>
 role: developer
 author: <name>
 status: draft
-# updated: ISO 8601 UTC; обновите при каждой правке артефакта (пример: 2026-11-29T14:00Z)
+# updated: ISO 8601 UTC; update it on every artifact edit (example: 2026-11-29T14:00Z)
 updated:
-# consumes: пути относительно корня изменения (openspec/changes/<change>/)
+# consumes: paths relative to the change root (openspec/changes/<change>/)
 consumes:
   - feedback/iter-<NN>/00-frame.md
   - feedback/ledger.md
@@ -19,57 +19,58 @@ next: 20-build.md
 
 # Plan: <change>
 
-> Перед началом прочитайте `.agents/agents/developer.md`.
+> Read `.agents/agents/developer.md` before you start.
 
-## Учтённые входы
+## Inputs Consumed
 
-Обязательно перечислите открытые пункты из `00-frame.md` и `ledger.md`.
+Always list the open items from `00-frame.md` and `ledger.md`.
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
 | T-001 |  |  |
 | D-001 |  |  |
 | R-001 |  |  |
 
-## Подход
+## Approach
 
-Кратко: как реализуем, какие границы модулей, что меняем и что не трогаем.
+Briefly: how we implement it, module boundaries, what we change and what we leave
+alone.
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Зависит от | Критерий готовности | Проверка |
+| ID | Task | Owner | Status | Depends on | Definition of done | Verification |
 | --- | --- | --- | --- | --- | --- | --- |
 | T-002 |  |  | open |  |  |  |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Последствия | Статус |
+| ID | Decision | Rationale | Alternatives | Consequences | Status |
 | --- | --- | --- | --- | --- | --- |
 | D-002 |  |  |  |  | proposed |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-002 |  |  |  |  |  | open |
 
-## План проверки
+## Test Plan
 
-- Какие критерии приёмки покрываются автотестами.
-- Что требует ручной или исследовательской проверки.
-- Какие данные и окружения нужны.
-- Что считаем регрессией.
+- Which acceptance criteria automated tests cover.
+- What needs manual or exploratory verification.
+- What data and environments are needed.
+- What we count as a regression.
 
-## Передача в Build
+## Handoff to Build
 
-- Порядок выполнения задач:
-- Что нельзя менять без нового решения:
-- Блокеры:
+- Task execution order:
+- What must not change without a new decision:
+- Blockers:
 
-## Гейт шага
+## Step Gate
 
-- [ ] Каждая задача имеет DoD и проверку.
-- [ ] Каждое решение имеет обоснование и альтернативы.
-- [ ] Каждый риск имеет вероятность, влияние, смягчение и владельца.
-- [ ] План проверки покрывает критерии приёмки.
-- [ ] `ledger.md` обновлён, открытые пункты frame адресованы.
+- [ ] Every task has a definition of done and a verification.
+- [ ] Every decision has a rationale and alternatives.
+- [ ] Every risk has likelihood, impact, mitigation, and an owner.
+- [ ] The test plan covers the acceptance criteria.
+- [ ] `ledger.md` is updated and the frame open items are addressed.

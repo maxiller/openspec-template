@@ -1,260 +1,278 @@
+> [Read in Russian: CHANGELOG.ru.md](CHANGELOG.ru.md)
+
 # Changelog
 
-Все значимые изменения шаблона. Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
-версии — [Semantic Versioning](https://semver.org/lang/ru/). Текущая версия в `VERSION`.
+All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
+versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
 ## [0.6.0] - 2026-11-30
 
 ### Added
 
-- **`scripts/release-main.sh` — релиз в `main` одним squash-коммитом.** Скрипт
-  проверяет предпосылки (чистое дерево, `VERSION` = верхняя секция `CHANGELOG`,
-  свободный тег локально и на сервере, `origin/main` — предок публикуемого),
-  собирает коммит во временном индексе (рабочее дерево не меняется), убирает
-  `openspec/changes/**` и `openspec/specs/**`, сохраняя каталоги и `.gitkeep`,
-  прогоняет `make check` во временном worktree именно того дерева, которое
-  публикуется (`--force-with-lease`: `main` — снимок, поэтому fast-forward
-  невозможен), ставит тег и дожидается CI. Флаги: `--dry-run` (только план), `--via-pr` (публикация
-  ветвью и `gh pr merge --squash`), `--no-wait`.
-- **`make release`** — обёртка над скриптом.
-- **CI-джоба `main-history`** — падает, если в истории `main` появился
-  merge-коммит: ручной пуш в обход скрипта больше не проходит незамеченным.
+- **`scripts/release-main.sh` — releasing to `main` as one squash commit.** The
+  script checks the preconditions (clean tree, `VERSION` = top section of
+  `CHANGELOG`, a free tag locally and on the server, `origin/main` an ancestor of
+  what is being published), builds the commit in a temporary index (the working
+  tree is untouched), removes `openspec/changes/**` and `openspec/specs/**` while
+  keeping the directories and `.gitkeep`, runs `make check` in a temporary
+  worktree of exactly the tree being published (`--force-with-lease`: `main` is a
+  snapshot, so a fast-forward is impossible), tags it, and waits for CI. Flags:
+  `--dry-run` (plan only), `--via-pr` (publish a branch and
+  `gh pr merge --squash`), `--no-wait`.
+- **`make release`** — a wrapper over the script.
+- **The `main-history` CI job** — fails if a merge commit has appeared in
+  `main`'s history: a manual push that bypasses the script no longer goes
+  unnoticed.
 
 ### Changed
 
-- Правило «`main` — только squash-коммиты, история разработки там не нужна»
-  зафиксировано в `AGENTS.md` и `README.md` и проверяется машиной, а не
-  памятью человека.
+- The rule "`main` carries squash commits only, development history is not
+  needed there" is recorded in `AGENTS.md` and `README.md` and enforced by a
+  machine rather than by human memory.
 
 ## [0.5.1] - 2026-11-30
 
 ### Fixed
 
-- **Джоб `python (3.9)` в CI.** `ubuntu-latest` переехал на 26.04, где
-  `actions/setup-python` больше не находит 3.9:
-  `The version '3.9' was not found for Ubuntu 26.04`. Матрица теперь задаёт
-  образ на каждую строку: 3.9 проверяется на `ubuntu-24.04` (заявленный в README
-  минимум остаётся проверенным), 3.12 — на `ubuntu-latest`.
+- **The `python (3.9)` job in CI.** `ubuntu-latest` moved to 26.04, where
+  `actions/setup-python` no longer finds 3.9:
+  `The version '3.9' was not found for Ubuntu 26.04`. The matrix now pins an
+  image per row: 3.9 is tested on `ubuntu-24.04` (the minimum stated in the README
+  stays verified), 3.12 on `ubuntu-latest`.
 
 ## [0.5.0] - 2026-11-30
 
-Закрытие разрывов, найденных сквозным E2E-прогоном сценария «новый проект
-поверх шаблона»: гейты проходили, а обещанное поведение не выполнялось (F1–F14).
+Closing the gaps found by an end-to-end E2E run of the "a new project on top of
+the template" scenario: the gates passed while the promised behavior did not
+happen (F1–F14).
 
 ### Fixed
 
-- **Guidance из `config.yaml` снова доходит до агента (F1).** Элементы
-  `guidance`, содержащие `": "`, парсились как mapping, и CLI молча
-  выбрасывал всю операцию `apply`/`archive`. Все записи закавычены, а
-  `scripts/check-config-injection.sh` проверяет, что проект объявляет и что
-  CLI применил; скрипт входит в `make check` и CI.
-- **`make check` больше не скрывает падение CLI (F3).** Цель `openspec`
-  останавливается на первой ошибке и вызывает `validate --all --strict`.
-- **Гейт архива стал обязательным (F4).** Новая точка входа
-  `scripts/archive-change.sh`: гейт → `openspec archive` → строгая проверка
-  полученного архива. `make archive-check` (`--archived-only`) проверяет архивы
-  и в общем прогоне.
-- **Гейты не мягче коробочного контракта (F5).** `--gate plan` требует
-  `design.md`, `--gate apply` — `tasks.md` с задачами, `--final` — закрытый
-  `tasks.md`.
-- **Новый проект стартует с пустым `openspec/` (F6).** `init_project.py`
-  удаляет спеки и архив шаблона, сохраняя каталоги и `.gitkeep`;
-  `--keep-template-artifacts` отключает удаление.
-- **Проектная установка CLI находится, а её отсутствие — ошибка (F8).**
-  `node_modules/.bin/openspec` и `npx --no-install` учитываются; без CLI
-  `make check` падает, `ALLOW_MISSING_OPENSPEC=1` возвращает пропуск.
-- **Store-режим выключается явно (F13).** `--all`, `--final` и `--gate` падают
-  с объяснением, если проект объявляет `store:`; `--path` работает.
-- **Маркер «нет» и плейсхолдер распознаются точно (F2, F9).** «Нет теста на
-  пустое имя» — содержательная строка, а не пустая; сравнения вида
-  «timeout < 3 s» больше не считаются незаполненным шаблоном.
-- **Ссылка на коммит проверяется строго (F14).** SHA или ссылка на
-  commit/PR; произвольный текст с hex-подстрокой — нет.
-- **Сообщения `consumes` различают причину (F12).** «Шаг ещё не начат» и
-  «путь не разрешается» — разные сообщения.
+- **Guidance from `config.yaml` reaches the agent again (F1).** `guidance` items
+  containing `": "` were parsed as mappings, and the CLI silently dropped the
+  whole `apply`/`archive` operation. All entries are quoted, and
+  `scripts/check-config-injection.sh` verifies what the project declares against
+  what the CLI applied; the script is part of `make check` and CI.
+- **`make check` no longer hides a CLI failure (F3).** The `openspec` target
+  stops at the first error and calls `validate --all --strict`.
+- **The archive gate became mandatory (F4).** A new entry point,
+  `scripts/archive-change.sh`: gate → `openspec archive` → strict validation of
+  the resulting archive. `make archive-check` (`--archived-only`) checks archives
+  in the general run as well.
+- **The gates are no softer than the stock contract (F5).** `--gate plan`
+  requires `design.md`, `--gate apply` requires a `tasks.md` with tasks,
+  `--final` requires a closed `tasks.md`.
+- **A new project starts with an empty `openspec/` (F6).** `init_project.py`
+  deletes the template's specs and archive while keeping the directories and
+  `.gitkeep`; `--keep-template-artifacts` disables the deletion.
+- **A project-local CLI install is found, and its absence is an error (F8).**
+  `node_modules/.bin/openspec` and `npx --no-install` are taken into account;
+  without the CLI `make check` fails, and `ALLOW_MISSING_OPENSPEC=1` restores the
+  skip.
+- **Store mode is switched off explicitly (F13).** `--all`, `--final`, and
+  `--gate` fail with an explanation if the project declares `store:`; `--path`
+  works.
+- **The "none" marker and placeholders are recognized precisely (F2, F9).**
+  "No test for an empty name" is a substantive line, not an empty one;
+  comparisons such as "timeout < 3 s" are no longer treated as an unfilled
+  template.
+- **The commit reference is validated strictly (F14).** A SHA or a link to a
+  commit/PR; arbitrary text containing a hex substring is not.
+- **`consumes` messages distinguish the cause (F12).** "The step has not started
+  yet" and "the path does not resolve" are different messages.
 
 ### Added
 
-- Процедура **Intake** в `SKILL.md` и `AGENTS.md` (F10): от согласованной идеи
-  до пройденного гейта frame.
-- Матрица CLI в CI: блокирующие 2.1.1 и 2.2.0, advisory-джоба на `@latest` (F7).
-- Правило `rules.proposal` о заголовках `## Why` и `## What Changes` (F11).
+- The **Intake** procedure in `SKILL.md` and `AGENTS.md` (F10): from an agreed
+  idea to a passed frame gate.
+- The CLI matrix in CI: blocking 2.1.1 and 2.2.0, an advisory job on `@latest`
+  (F7).
+- The `rules.proposal` rule about the `## Why` and `## What Changes` headings
+  (F11).
 
 ### Changed
 
-- Waiver больше не шумит placeholder-строками ledger; `SKIP_FEEDBACK_HOOK=1`
-  больше не обещает запись в ledger (F14).
+- A waiver no longer produces placeholder noise in the ledger;
+  `SKIP_FEEDBACK_HOOK=1` no longer promises a ledger entry (F14).
 
 ### Migration
 
-- **Очистка артефактов шаблона выполняется один раз — при первом
-  `init-project.sh` в свежем клоне** (пока в `.gitignore` есть template-only блок).
-  Если вы уже добавили свои спеки и изменения до первого запуска, используйте
-  `--keep-template-artifacts`. Повторный запуск в инициализированном проекте
-  ничего не удаляет.
-- Незавершённые изменения без `design.md`/`tasks.md` больше не проходят
-  `--gate plan`/`--gate apply`: допишите артефакты.
-- Архивные стеки теперь проверяются строго: «нет» в описательной колонке
-  должно быть целой ячейкой (`нет`, `нет задач`, `—`), а не началом фразы.
+- **Cleanup of the template artifacts runs once — on the first
+  `init-project.sh` in a fresh clone** (while the template-only block is still in
+  `.gitignore`). If you have already added your own specs and changes before the
+  first run, use `--keep-template-artifacts`. A repeat run in an initialized
+  project deletes nothing.
+- Unfinished changes without `design.md`/`tasks.md` no longer pass
+  `--gate plan`/`--gate apply`: complete the artifacts.
+- Archived stacks are now checked strictly: a "none" in a descriptive column must
+  be a whole cell (`none`, `no tasks`, `—`), not the start of a sentence.
 
 ## [0.4.0] - 2026-11-29
 
-Ужесточение интеграции с коробочным openspec 2.1.1 и устранение дедлока
-«шаблоны × валидатор × pre-commit» (GAP-1…5 по итогам E2E-анализа).
+Tightening the integration with the stock openspec 2.1.1 and removing the
+"templates × validator × pre-commit" deadlock (GAP-1…5 from the E2E analysis).
 
-Плюс две практики из реального проекта OpenSpec-example: свежесть проверки и
-многостадийный verify.
+Plus two practices from a real OpenSpec-example project: verify freshness and
+multi-stage verify.
 
 ### Fixed
 
-- Дедлок первого шага цикла (GAP-1): свежескопированный шаблон шага
-  (плейсхолдеры `iteration: <NN>`, `change: <change>` во frontmatter,
-  `status: draft`) больше не даёт лавину ошибок валидатора и не блокирует
-  pre-commit — единственное сообщение гейта: «шаг не complete». Проверка
-  «задача done без коммита» и сверка author/verifier применяются только к
-  завершённым шагам; сверка ID «шаги ↔ ledger» — только к complete-шагам
-  (черновики с примерами строк из шаблона не создают фантомных ID).
-- `--gate apply` больше не зеленее `--gate frame` (GAP-2): apply прогоняет
-  полный гейт frame (валидация артефактов с draft-толерантностью + требование
-  complete) перед собственными проверками proposal/specs.
-- Сверка `tasks.md` с ledger не пересматривает архивные циклы (GAP-5): их
-  чек-листы легитимно детальнее реестра (несколько подзадач на задачу ledger).
-- `--gate apply` принимает валидный trivial-waiver без требования `00-frame.md`
-  (маршрутизация waiver XOR полный цикл) и проверяет структуру ledger, а не
-  только существование файла.
-- Frontmatter `change:` артефактов сверяется с именем каталога активного
-  изменения: скопированный из другого change цикл больше не проходит гейты.
-- Строка таблицы с ID, но пустой описательной колонкой — ошибка в strict-режиме
-  и warning в draft; явное «нет» без ID остаётся легальным.
-- `iteration` нормализуется: «01» и «1» эквивалентны; шаблоны подсказывают
-  формат во frontmatter.
-- Независимость verify условна: совпадение author/verifier без описания
-  отдельного контекста — ошибка, с описанием — warning (метрика
-  self-verifications в отчёте сохраняется).
-- Документация больше не ссылается на несуществующие команды `openspec
-  propose` / `openspec apply`: создание — `openspec new change <name>`,
-  архивация — `openspec archive <change> -y`.
-- Шаблоны артефактов: `consumes:` без абсолютных путей (резолв от корня
-  изменения, пути переживают архивацию).
-- `.githooks/pre-commit` header не ссылается на несуществующий флаг
-  `--install-hooks`.
+- The deadlock of the loop's first step (GAP-1): a freshly copied step template
+  (placeholders `iteration: <NN>`, `change: <change>` in the frontmatter,
+  `status: draft`) no longer produces an avalanche of validator errors and no
+  longer blocks pre-commit — the only gate message is "the step is not complete".
+  The "task done without a commit" check and the author/verifier comparison apply
+  only to completed steps; the "steps ↔ ledger" ID reconciliation applies only to
+  complete steps (drafts with example rows from the template do not create
+  phantom IDs).
+- `--gate apply` is no longer greener than `--gate frame` (GAP-2): apply runs the
+  full frame gate (artifact validation with draft tolerance + the complete
+  requirement) before its own proposal/specs checks.
+- Reconciliation of `tasks.md` with the ledger no longer re-reviews archived
+  loops (GAP-5): their checklists are legitimately more detailed than the register
+  (several subtasks per ledger task).
+- `--gate apply` accepts a valid trivial waiver without requiring `00-frame.md`
+  (waiver XOR full cycle routing) and validates the ledger structure, not just the
+  existence of the file.
+- The artifacts' frontmatter `change:` is compared with the active change
+  directory name: a loop copied from another change no longer passes the gates.
+- A table row with an ID but an empty descriptive column is an error in strict
+  mode and a warning in draft; an explicit "none" without an ID remains legal.
+- `iteration` is normalized: "01" and "1" are equivalent; the templates hint at
+  the format in the frontmatter.
+- Verify independence is conditional: matching author/verifier without a
+  description of a separate context is an error, with a description it is a
+  warning (the self-verifications metric in the report is preserved).
+- The documentation no longer refers to the non-existent `openspec propose` /
+  `openspec apply` commands: creation is `openspec new change <name>`, archiving
+  is `openspec archive <change> -y`.
+- Artifact templates: `consumes:` without absolute paths (resolved from the
+  change root, the paths survive archiving).
+- The `.githooks/pre-commit` header no longer refers to the non-existent
+  `--install-hooks` flag.
 
 ### Added
 
-- Гейт свежести: необязательное поле `updated` (ISO 8601) в frontmatter шагов.
-  Гейт verify и архивная проверка падают, если frame/plan/build обновлён позже
-  завершённого verify; старые циклы получают предупреждение, архив не
-  перепроверяется.
-- Многостадийный verify: `x-verify-stages` в `.openspec.yaml` изменения и
-  секция «Стадии проверки» в `30-verify.md` (spec/code/security/qa) с
-  вердиктами `pass`/`skip`/`fail`; `fail` — блокер, `skip` требует причины,
-  отсутствие объявленной стадии — ошибка. Голый `verify_stages` работает как
-  алиас, но вызывает предупреждение коробочного `openspec validate`.
-- Шаблоны, SKILL, AGENTS, README, `openspec/config.yaml` и
-  `docs/feedback-metrics.md` описывают оба механизма; эталонный цикл
-  `examples/feedback` их демонстрирует; юнит-тесты AC-1…AC-7.
-- `scripts/init_project.py` проверяет версию openspec CLI до `openspec init`
-  (минимум 2.1.0): устаревший CLI — error с фактической и требуемой версией,
-  нераспарсенный вывод — warning.
-- `activate_skills_scope` три-стэйт (already/activated/None): повторный запуск
-  без warning и без перезаписи конфига.
-- CI: шаг «openspec update must not touch framework» (хэши до/после), шаг
-  состояния openspec-* скиллов после init, grep-шаг «нет несуществующих
-  команд».
-- Контракт поэтапного владения в AGENTS.md, README, SKILL.md и guidance
-  `openspec/config.yaml`: артефакты коробочных скиллов — draft, дорабатываются
-  на своём шаге; гейт шага проверяет только свой артефакт.
-- SKILL.md (GAP-1): шаблон шага копируется только для текущего шага, а не все
-  сразу.
-- SKILL.md (GAP-3): шаг Plan создаёт/обновляет `tasks.md` — чек-лист
-  коробочного OpenSpec (`- [ ] T-001: …`), синхронный с `ledger.md`; его
-  читают `openspec archive` и скилл `/openspec-apply-change`.
-- `scripts/smoke-gates.sh` + цель `make smoke` + шаг CI (GAP-4): живой smoke
-  «свежее изменение + все шаблоны сразу → gate frame / gate apply / --all».
-  Unit-регрессии GAP-1/GAP-2 в `scripts/tests/test_verify_feedback.py`.
+- A freshness gate: an optional `updated` field (ISO 8601) in the steps'
+  frontmatter. The verify gate and the archive check fail if frame/plan/build was
+  updated later than a completed verify; older loops get a warning and the
+  archive is not re-checked.
+- Multi-stage verify: `x-verify-stages` in the change's `.openspec.yaml` and a
+  "Verification stages" section in `30-verify.md` (spec/code/security/qa) with
+  `pass`/`skip`/`fail` verdicts; `fail` is a blocker, `skip` requires a reason, a
+  missing declared stage is an error. A bare `verify_stages` works as an alias but
+  triggers a warning from the stock `openspec validate`.
+- Templates, SKILL, AGENTS, README, `openspec/config.yaml`, and
+  `docs/feedback-metrics.md` describe both mechanisms; the reference loop
+  `examples/feedback` demonstrates them; unit tests AC-1…AC-7.
+- `scripts/init_project.py` checks the openspec CLI version before
+  `openspec init` (minimum 2.1.0): an outdated CLI is an error naming the actual
+  and required versions, unparsed output is a warning.
+- `activate_skills_scope` is tri-state (already/activated/None): a repeat run
+  causes no warning and no config rewrite.
+- CI: an "openspec update must not touch framework" step (hashes before/after), a
+  step for the state of the openspec-* skills after init, a grep step "no
+  non-existent commands".
+- The staged-ownership contract in AGENTS.md, README, SKILL.md, and the
+  `openspec/config.yaml` guidance: artifacts of the stock skills are drafts,
+  refined at their own step; a step's gate checks only its own artifact.
+- SKILL.md (GAP-1): a step template is copied only for the current step, not all
+  at once.
+- SKILL.md (GAP-3): the Plan step creates/updates `tasks.md` — the stock OpenSpec
+  checklist (`- [ ] T-001: …`), in sync with `ledger.md`; it is read by
+  `openspec archive` and the `/openspec-apply-change` skill.
+- `scripts/smoke-gates.sh` + the `make smoke` target + a CI step (GAP-4): a live
+  smoke "a fresh change + all templates at once → gate frame / gate apply /
+  --all". Unit regressions for GAP-1/GAP-2 in
+  `scripts/tests/test_verify_feedback.py`.
 
 ## [0.3.0] - 2026-11-26
 
-Доработка по итогам E2E-анализа: закрыты разрывы bootstrap, гейты приведены
-в соответствие с документацией, а слой фреймворка стал явной обязательной
-точкой входа для агента.
+Refinement based on the E2E analysis: bootstrap gaps closed, gates brought in
+line with the documentation, and the framework layer turned into an explicit,
+mandatory entry point for the agent.
 
 ### Added
 
-- `AGENTS.md` начинается с «Начальный индекс (START HERE)»: обязательный
-  порядок чтения и правило «слой обязателен поверх коробочного OpenSpec».
-- Раздел делегирования: каждый шаг — отдельному субагенту с ролью шага, контракт
-  передачи (входы, открытые ID, гейт, кому дальше); Verify — другой агент.
-- Гейт на каждый шаг: `--gate frame|plan|build|verify|learn`, `--gate apply`,
+- `AGENTS.md` begins with "Starting index (START HERE)": the mandatory reading
+  order and the rule "the layer is mandatory on top of the stock OpenSpec".
+- A delegation section: every step goes to a separate subagent holding that
+  step's role, with a handover contract (inputs, open IDs, gate, who comes next);
+  Verify — a different agent.
+- A gate for every step: `--gate frame|plan|build|verify|learn`, `--gate apply`,
   `--gate archive` (== `--final`).
-- `.githooks/pre-commit` (в git) запускает `verify-feedback.py --all`;
-  `init-project.py` ставит `core.hooksPath=.githooks` идемпотентно, в том числе
-  в git worktree/submodule.
-- Стабильная трассировка критериев по `AC-1`, `AC-2`, … с обратной
-  совместимостью по тексту критерия.
-- `skip_specs: true` поддержан для waiver и `--gate apply`, задокументирован.
-- Явные строки «нет» в таблицах (по описательной колонке) больше не требуют ID.
-- Проверка содержательности доказательств Build и формата коммита (SHA/PR).
-- Тесты: `--gate archive == --final`, placeholder-строки, `skip_specs`, гейты
-  шагов, установка и идемпотентность git-хуков.
+- `.githooks/pre-commit` (in git) runs `verify-feedback.py --all`;
+  `init-project.py` sets `core.hooksPath=.githooks` idempotently, including in a
+  git worktree/submodule.
+- Stable criteria traceability by `AC-1`, `AC-2`, … with backward compatibility
+  by criteria text.
+- `skip_specs: true` supported for the waiver and `--gate apply`, documented.
+- Explicit "none" rows in tables (by the descriptive column) no longer require an
+  ID.
+- A check that Build evidence is substantive and that the commit format is right
+  (SHA/PR).
+- Tests: `--gate archive == --final`, placeholder rows, `skip_specs`, step gates,
+  installation and idempotency of the git hooks.
 
 ### Changed
 
-- `README.md`, `AGENTS.md`, `SKILL.md`, чартеры ролей, `config.yaml`, `Makefile`
-  и CI сведены к единой таблице гейтов.
-- `openspec/config.yaml` инжектит обязательное чтение индекса и делегирование
-  в каждый артефакт, `apply` и `archive`.
-- `init-project.sh` — тонкая обёртка над `init_project.py`, который проверяет
-  собственный post-condition, а не печатает ложное «done».
+- `README.md`, `AGENTS.md`, `SKILL.md`, the role charters, `config.yaml`,
+  `Makefile`, and CI are brought to a single gate table.
+- `openspec/config.yaml` injects the mandatory index reading and the delegation
+  into every artifact, `apply`, and `archive`.
+- `init-project.sh` is a thin wrapper over `init_project.py`, which checks its own
+  post-condition instead of printing a false "done".
 
 ### Fixed
 
-- `--gate archive` не может быть мягче `--final` (общая финальная проверка).
-- `--gate apply` требует содержательный `proposal.md` и `specs/` или
-  `skip_specs: true`, а не только frame.
-- `.gitignore` снова держит шаблон delta-only и игнорирует `simtmp/`.
-- CI проверяет `core.hooksPath`, снятие игнора и идемпотентность bootstrap.
+- `--gate archive` cannot be softer than `--final` (a shared final check).
+- `--gate apply` requires a substantive `proposal.md` and `specs/` or
+  `skip_specs: true`, not just frame.
+- `.gitignore` keeps the template delta-only again and ignores `simtmp/`.
+- CI checks `core.hooksPath`, the removal of the ignore, and the idempotency of
+  bootstrap.
 
 ## [0.2.0] - 2026-11-26
 
-Первые изменения после оценки шаблона как продукта: закрытие обхода процесса,
-измеримость и упаковка жизненного цикла.
+The first changes after evaluating the template as a product: closing process
+bypass, measurability, and packaging the lifecycle.
 
 ### Added
 
-- `scripts/feedback-report.py` — отчёт по метрикам цикла: полнота, трассировка
-  критериев, воспроизводимость доказательств, самоподтверждение, доля waiver,
-  время до verify. Поддерживает текстовый и `--json` вывод.
-- `scripts/tests/test_feedback_report.py` — unit-тесты отчёта.
-- `Makefile` с `make check` — единая команда для всех проверок.
-- `VERSION` и `CHANGELOG.md` — версионирование и история изменений.
-- Раздел совместимости в `README.md`: минимальная и проверенная версии OpenSpec
-  CLI и Python.
+- `scripts/feedback-report.py` — the loop metrics report: completeness, criteria
+  traceability, evidence reproducibility, self-confirmation, the waiver share,
+  time to verify. Supports text and `--json` output.
+- `scripts/tests/test_feedback_report.py` — unit tests for the report.
+- `Makefile` with `make check` — a single command for all checks.
+- `VERSION` and `CHANGELOG.md` — versioning and change history.
+- A compatibility section in `README.md`: the minimum and tested versions of the
+  OpenSpec CLI and Python.
 
 ### Changed
 
-- Waiver ужесточён: обязательна ссылка на решение `D-###` со статусом
-  `accepted` в `ledger.md`, содержательное основание (`reason`) без заглушек,
-  корректная дата. Waiver нельзя совмещать с шагами полного цикла.
-- `validate_ledger` возвращает статусы решений и используется для проверки
-  waiver.
-- README выровнен с фактическим поведением: требуется Python 3.9+ (проверено на
-  3.9.6), добавлены отчёт и `make check`.
+- The waiver is tightened: a reference to a `D-###` decision with `accepted`
+  status in `ledger.md` is mandatory, the basis (`reason`) must be substantive
+  without placeholders, and the date must be valid. A waiver cannot be combined
+  with full-cycle steps.
+- `validate_ledger` returns decision statuses and is used to validate the waiver.
+- README aligned with actual behavior: Python 3.9+ is required (verified on
+  3.9.6), the report and `make check` are added.
 
 ### Fixed
 
-- Закрыт обход процесса: один файл `waiver.md` больше не отключает проверки
-  формы. Waiver проходит собственную строгую проверку и не может
-  сосуществовать с артефактами шагов.
+- Process bypass closed: a single `waiver.md` file no longer disables the form
+  checks. A waiver passes its own strict validation and cannot coexist with step
+  artifacts.
 
 ## [0.1.0] - 2026-11-25
 
-Начальный шаблон.
+Initial template.
 
 ### Added
 
-- Единый процесс `feedback-loop` (frame → plan → build → verify → learn) и
-  чартеры ролей `product-owner`, `developer`, `tester`.
-- Машинный валидатор `scripts/verify-feedback.py`, unit-тесты и CI.
-- Эталонный цикл в `examples/feedback/`, метрики пилота, `init-project.sh`.
-- `openspec/config.yaml` с контекстом, правилами и операциями.
+- The single `feedback-loop` process (frame → plan → build → verify → learn) and
+  the role charters `product-owner`, `developer`, `tester`.
+- The `scripts/verify-feedback.py` machine validator, unit tests, and CI.
+- The reference loop in `examples/feedback/`, the pilot metrics,
+  `init-project.sh`.
+- `openspec/config.yaml` with context, rules, and operations.

@@ -1,14 +1,14 @@
 ---
 step: frame
-# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
+# iteration: iteration number (1, 2, ...; leading zeros allowed)
 iteration: <NN>
 change: <change>
 role: product-owner
 author: <name>
 status: draft
-# updated: ISO 8601 UTC; обновите при каждой правке артефакта (пример: 2026-11-29T14:00Z)
+# updated: ISO 8601 UTC; update it on every artifact edit (example: 2026-11-29T14:00Z)
 updated:
-# consumes: пути относительно корня изменения (openspec/changes/<change>/)
+# consumes: paths relative to the change root (openspec/changes/<change>/)
 consumes:
   - proposal.md
   - specs/
@@ -18,79 +18,79 @@ next: 10-plan.md
 
 # Frame: <change>
 
-> Перед началом прочитайте `.agents/agents/product-owner.md`.
+> Read `.agents/agents/product-owner.md` before you start.
 
-## Входы
+## Inputs
 
 - proposal: `openspec/changes/<change>/proposal.md`
-- спеки: `openspec/specs/`
-- предыдущий цикл: `feedback/iter-<NN>/40-learn.md` (если есть)
-- данные, исследования, метрики: ссылки
+- specs: `openspec/specs/`
+- previous cycle: `feedback/iter-<NN>/40-learn.md` (if any)
+- data, research, metrics: links
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
 |  |  |  |
 
-## Проблема
+## Problem
 
-Кто страдает, в чём проблема, какие доказательства. Без решения.
+Who suffers, what the problem is, what evidence there is. No solution here.
 
-## Цель и метрики
+## Goal and metrics
 
-| Метрика | Текущее | Целевое | Контрметрика | Как измеряем |
+| Metric | Current | Target | Counter-metric | How we measure |
 | --- | --- | --- | --- | --- |
 |  |  |  |  |  |
 
-## Scope и non-goals
+## Scope and non-goals
 
-- В scope:
-- Вне scope:
-- Затронутые capabilities:
+- In scope:
+- Out of scope:
+- Affected capabilities:
 
-## Допущения
+## Assumptions
 
-| Допущение | Уверенность | Как проверим |
+| Assumption | Confidence | How we verify |
 | --- | --- | --- |
 |  |  |  |
 
-## Критерии приёмки
+## Acceptance Criteria
 
-Проверяемые формулировки: «при условии X, когда Y, тогда Z». Дайте каждому
-критерию стабильный ID `AC-1`, `AC-2`, … — трассировка в Verify ссылается на ID,
-поэтому формулировку можно уточнять, не ломая проверку.
+Verifiable statements: "given X, when Y, then Z". Give each criterion a stable ID
+`AC-1`, `AC-2`, ... — the Verify traceability references the ID, so the wording
+can change without breaking the check.
 
-- [ ] AC-1: 
+- [ ] AC-1:
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Критерий готовности |
+| ID | Task | Owner | Status | Definition of done |
 | --- | --- | --- | --- | --- |
 | T-001 |  |  | open |  |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Статус |
+| ID | Decision | Rationale | Alternatives | Status |
 | --- | --- | --- | --- | --- |
 | D-001 |  |  |  | proposed |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-001 |  |  |  |  |  | open |
 
-## Передача в Plan
+## Handoff to Plan
 
-- Что обязательно учесть:
-- Открытые вопросы:
-- Блокеры:
+- Must account for:
+- Open questions:
+- Blockers:
 
-## Гейт шага
+## Step Gate
 
-- [ ] Проблема сформулирована и подтверждена.
-- [ ] Цель измерима, есть контрметрика.
-- [ ] Scope и non-goals зафиксированы.
-- [ ] Критерии приёмки проверяемы.
-- [ ] Задачи, решения и риски внесены в `ledger.md`.
+- [ ] Problem stated and confirmed.
+- [ ] Goal is measurable and has a counter-metric.
+- [ ] Scope and non-goals recorded.
+- [ ] Acceptance criteria are verifiable.
+- [ ] Tasks, decisions, and risks entered in `ledger.md`.

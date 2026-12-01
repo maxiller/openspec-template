@@ -50,13 +50,13 @@ class FeedbackValidatorTests(unittest.TestCase):
     def assert_error(self, result, fragment: str) -> None:
         self.assertTrue(
             any(fragment in error for error in result.errors),
-            f"ожидалась ошибка «{fragment}», получено: {result.errors}",
+            f"expected an error \"{fragment}\", got: {result.errors}",
         )
 
     def assert_warning(self, result, fragment: str) -> None:
         self.assertTrue(
             any(fragment in warning for warning in result.warnings),
-            f"ожидалось предупреждение «{fragment}», получено: {result.warnings}",
+            f"expected a warning \"{fragment}\", got: {result.warnings}",
         )
 
     def test_example_is_valid(self) -> None:
@@ -70,20 +70,20 @@ class FeedbackValidatorTests(unittest.TestCase):
             "| AC-99 | Request reset creates a one-time token",
         )
         result = self.validate()
-        self.assert_error(result, "критерий не прослеживается")
-        self.assert_warning(result, "критерий вне frame")
+        self.assert_error(result, "criterion is not traced")
+        self.assert_warning(result, "criterion outside frame")
 
     def test_build_author_is_required(self) -> None:
         self.replace("iter-01/20-build.md", "author: Developer\n", "")
         result = self.validate()
-        self.assert_error(result, "не указан author")
+        self.assert_error(result, "author not specified")
 
     def test_self_verification_is_rejected(self) -> None:
         # Without a described separate context, matching author/verifier is an
         # error (the example's independence description is removed first).
         self.replace(
             "iter-01/30-verify.md",
-            "- Как обеспечена независимость: отдельная сессия.\n",
+            "- How is independence ensured: separate session.\n",
             "",
         )
         self.replace(
@@ -92,7 +92,7 @@ class FeedbackValidatorTests(unittest.TestCase):
             "verifier: Developer",
         )
         result = self.validate()
-        self.assert_error(result, "верификатор совпадает с автором Build")
+        self.assert_error(result, "verifier matches the Build author")
 
     def test_self_verification_with_context_is_warning(self) -> None:
         # The same tool verifying its own build from a separate, described
@@ -104,18 +104,18 @@ class FeedbackValidatorTests(unittest.TestCase):
         )
         result = self.validate()
         self.assertEqual(result.errors, [])
-        self.assert_warning(result, "компенсировано описанием отдельного контекста")
+        self.assert_warning(result, "compensated by describing")
 
     def test_missing_ledger_id_is_rejected(self) -> None:
         self.replace("ledger.md", "| T-005 | 1 |", "| T-900 | 1 |")
         result = self.validate()
-        self.assert_error(result, "ID T-005 есть в шагах")
-        self.assert_error(result, "ID T-900 есть в ledger")
+        self.assert_error(result, "ID T-005 exists in steps")
+        self.assert_error(result, "ID T-900 exists in ledger")
 
     def test_step_order_is_enforced(self) -> None:
         self.replace("iter-01/00-frame.md", "status: complete", "status: draft")
         result = self.validate(final=False)
-        self.assert_error(result, "завершён раньше предыдущего")
+        self.assert_error(result, "completed earlier than the previous")
 
     def write_waiver(self, remove_iterations: bool = True, **fields) -> None:
         if remove_iterations and (self.feedback / "iter-01").is_dir():
@@ -127,7 +127,7 @@ class FeedbackValidatorTests(unittest.TestCase):
             "behavior_change": "false",
             "owner": "Product Owner",
             "date": "2026-11-25",
-            "reason": "Исправлена опечатка в README без изменения поведения",
+            "reason": "Fixed a typo in README without changing behavior",
             "decision": "D-001",
         }
         data.update(fields)
@@ -150,7 +150,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         (change_dir / "specs" / "auth").mkdir(parents=True)
         (change_dir / "specs" / "auth" / "spec.md").write_text("# Spec\n", encoding="utf-8")
         result = self.validate(change_dir=change_dir)
-        self.assert_error(result, "нельзя применять при изменённых specs")
+        self.assert_error(result, "cannot apply with changed specs")
 
     def test_archived_only_selects_archived_cycles(self) -> None:
         # archive-check must not drag active cycles into --final.
@@ -184,7 +184,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.assertEqual(verify_feedback.declared_store(root), "shared")
         result = verify_feedback.Result()
         self.assertTrue(verify_feedback.refuse_store_mode(result, root))
-        self.assert_error(result, "объявляет store «shared»")
+        self.assert_error(result, "declares store \"shared\"")
 
     def test_no_store_declaration_passes(self) -> None:
         root = self.root / "project"
@@ -214,13 +214,13 @@ class FeedbackValidatorTests(unittest.TestCase):
             result, artifact, {}, change_dir
         )
         messages = "\n".join(result.warnings)
-        self.assertIn("ещё не созданный артефакт шага", messages)
-        self.assertIn("не разрешается в этом изменении", messages)
-        self.assertNotIn("устаревают после архива", messages)
+        self.assertIn("a step artifact not yet created", messages)
+        self.assertIn("does not resolve in this change", messages)
+        self.assertNotIn("become stale after archive", messages)
 
     def test_commit_ref_rejects_hex_substring(self) -> None:
         # F14: a hex-looking fragment inside a sentence is not a reference.
-        self.assertFalse(verify_feedback.is_commit_ref("нет коммита 1234567"))
+        self.assertFalse(verify_feedback.is_commit_ref("no commit 1234567"))
         self.assertTrue(verify_feedback.is_commit_ref("7cece4d"))
         self.assertTrue(verify_feedback.is_commit_ref("#42"))
         self.assertTrue(
@@ -236,14 +236,14 @@ class FeedbackValidatorTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         template = template.replace(
             "| D-001 | 1 |  |  |  | proposed |  |  |  |",
-            "| D-001 | 1 | waiver | опечатка | полный цикл | accepted"
+            "| D-001 | 1 | waiver | typo | full cycle | accepted"
             " | frame | 2026-11-25 |  |",
         )
         (self.feedback / "ledger.md").write_text(template, encoding="utf-8")
         result = self.validate()
         self.assertEqual(result.errors, [])
         placeholder_noise = [
-            warning for warning in result.warnings if "ID без описания" in warning
+            warning for warning in result.warnings if "ID without description" in warning
         ]
         self.assertEqual(placeholder_noise, [])
 
@@ -256,41 +256,41 @@ class FeedbackValidatorTests(unittest.TestCase):
     def test_waiver_requires_decision_reference(self) -> None:
         self.write_waiver(decision=None)
         result = self.validate()
-        self.assert_error(result, "не заполнено поле «decision»")
+        self.assert_error(result, "field not filled \"decision\"")
 
     def test_waiver_reason_must_be_substantive(self) -> None:
-        self.write_waiver(reason="<почему изменение не требует цикла>")
+        self.write_waiver(reason="<why the change does not need a cycle>")
         result = self.validate()
-        self.assert_error(result, "reason должен быть содержательным")
+        self.assert_error(result, "reason must be substantive")
 
     def test_waiver_decision_must_exist_in_ledger(self) -> None:
         self.write_waiver(decision="D-999")
         result = self.validate()
-        self.assert_error(result, "решение D-999 отсутствует в ledger")
+        self.assert_error(result, "decision D-999 is not present in ledger")
 
     def test_waiver_decision_must_be_accepted(self) -> None:
         self.replace(
             "ledger.md",
-            "| D-001 | 1 | TTL токена 15 минут | Ограничивает окно перебора | 5 и 60 минут | accepted |",
-            "| D-001 | 1 | TTL токена 15 минут | Ограничивает окно перебора | 5 и 60 минут | proposed |",
+            "| D-001 | 1 | Token TTL 15 minutes | Limits the brute-force window | 5 and 60 minutes | accepted |",
+            "| D-001 | 1 | Token TTL 15 minutes | Limits the brute-force window | 5 and 60 minutes | proposed |",
         )
         self.write_waiver(decision="D-001")
         result = self.validate()
-        self.assert_error(result, "решение D-001 должно быть accepted")
+        self.assert_error(result, "decision D-001 must be accepted")
 
     def test_waiver_cannot_coexist_with_steps(self) -> None:
         self.write_waiver(remove_iterations=False)
         result = self.validate()
-        self.assert_error(result, "waiver нельзя совмещать с шагами полного цикла")
+        self.assert_error(result, "waiver cannot be combined with full-cycle steps")
 
     def test_unchecked_gate_is_rejected(self) -> None:
         self.replace(
             "iter-01/20-build.md",
-            "- [x] Все задачи плана закрыты",
-            "- [ ] Все задачи плана закрыты",
+            "- [x] All plan tasks are closed",
+            "- [ ] All plan tasks are closed",
         )
         result = self.validate()
-        self.assert_error(result, "не закрыты пункты гейта")
+        self.assert_error(result, "not all gate items are closed")
 
     def test_unchecked_criteria_is_rejected_on_final(self) -> None:
         self.replace(
@@ -299,25 +299,25 @@ class FeedbackValidatorTests(unittest.TestCase):
             "- [ ] AC-1:",
         )
         result = self.validate(final=True)
-        self.assert_error(result, "не все критерии приёмки отмечены")
+        self.assert_error(result, "not all acceptance criteria are marked")
 
     def test_unknown_input_id_is_rejected(self) -> None:
         self.replace(
             "iter-01/10-plan.md",
-            "| T-001 | Критерии сброса |",
-            "| T-999 | Критерии сброса |",
+            "| T-001 | Reset criteria |",
+            "| T-999 | Reset criteria |",
         )
         result = self.validate()
-        self.assert_error(result, "«Учтённые входы» ссылается на T-999")
+        self.assert_error(result, "\"Inputs Consumed\" references T-999")
 
     def test_verify_independence_checkbox_and_evidence(self) -> None:
         self.replace(
             "iter-01/30-verify.md",
-            "- [x] Верификатор не участвовал в Build этого изменения.",
-            "- [ ] Верификатор не участвовал в Build этого изменения.",
+            "- [x] The verifier did not participate in this Build of the change.",
+            "- [ ] The verifier did not participate in this Build of the change.",
         )
         result = self.validate()
-        self.assert_error(result, "не отмечена независимость")
+        self.assert_error(result, "independence is not confirmed")
 
     def test_missing_feedback_is_warning_when_lenient(self) -> None:
         shutil.rmtree(self.feedback)
@@ -329,7 +329,7 @@ class FeedbackValidatorTests(unittest.TestCase):
             result, change_dir / "feedback", False, change_dir, lenient=True
         )
         self.assertEqual(result.errors, [])
-        self.assert_warning(result, "feedback-loop не начат")
+        self.assert_warning(result, "feedback-loop not started")
 
     def test_started_change_without_feedback_is_bypass(self) -> None:
         shutil.rmtree(self.feedback)
@@ -340,18 +340,18 @@ class FeedbackValidatorTests(unittest.TestCase):
         verify_feedback.validate_feedback(
             result, change_dir / "feedback", False, change_dir, lenient=True
         )
-        self.assert_error(result, "процесс обойдён")
+        self.assert_error(result, "process bypassed")
 
     def test_completed_step_must_reference_an_input_id(self) -> None:
         self.replace(
             "iter-01/10-plan.md",
-            "| T-001 | Критерии сброса | Перенесены в план проверки |\n"
-            "| D-001 | TTL 15 минут | Реализуется в T-002 |\n"
-            "| R-001 | Перебор токенов | Добавлен rate limit в T-003 |",
-            "| — | Нет входов | — |",
+            "| T-001 | Reset criteria | Carried into the test plan |\n"
+            "| D-001 | TTL 15 minutes | Implemented in T-002 |\n"
+            "| R-001 | Token brute force | Rate limit added in T-003 |",
+            "| — | No inputs | — |",
         )
         result = self.validate()
-        self.assert_error(result, "«Учтённые входы» не ссылается ни на один ID")
+        self.assert_error(result, "\"Inputs Consumed\" does not reference any ID")
 
     def test_apply_gate_accepts_valid_waiver_without_cycle(self) -> None:
         # AC-1: a valid trivial waiver passes the apply gate with no
@@ -366,18 +366,18 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.write_waiver(owner=None)
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback)
-        self.assert_error(result, "waiver: не заполнено поле «owner»")
+        self.assert_error(result, "waiver: field not filled \"owner\"")
 
     def test_apply_gate_checks_ledger_structure(self) -> None:
         # AC-11: a ledger without a required section fails the apply gate
         # with the section named.
         text = (self.feedback / "ledger.md").read_text(encoding="utf-8")
         (self.feedback / "ledger.md").write_text(
-            text.split("## Риски")[0], encoding="utf-8"
+            text.split("## Risks")[0], encoding="utf-8"
         )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback)
-        self.assert_error(result, "нет секции «Риски»")
+        self.assert_error(result, "no section \"Risks\"")
 
     def test_apply_gate_waiver_branch_checks_ledger_structure(self) -> None:
         # AC-11 on the waiver branch: _validate_waiver_ledger runs the same
@@ -385,11 +385,11 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.write_waiver()
         text = (self.feedback / "ledger.md").read_text(encoding="utf-8")
         (self.feedback / "ledger.md").write_text(
-            text.split("## Риски")[0], encoding="utf-8"
+            text.split("## Risks")[0], encoding="utf-8"
         )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback)
-        self.assert_error(result, "нет секции «Риски»")
+        self.assert_error(result, "no section \"Risks\"")
 
     def test_apply_gate_requires_completed_frame(self) -> None:
         result = verify_feedback.Result()
@@ -401,26 +401,26 @@ class FeedbackValidatorTests(unittest.TestCase):
         verify_feedback.validate_gate_apply(result, self.feedback)
         # GAP-2: apply runs the full frame gate, so it reports both the
         # incomplete frame and the downstream order violations it causes.
-        self.assert_error(result, "гейт frame: шаг не complete")
-        self.assert_error(result, "шаг plan завершён раньше предыдущего")
+        self.assert_error(result, "gate frame: the step is not complete")
+        self.assert_error(result, "step plan completed earlier than the previous")
 
     def test_apply_gate_rejects_missing_feedback(self) -> None:
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.root / "nope" / "feedback")
-        self.assert_error(result, "feedback-loop не начат")
+        self.assert_error(result, "feedback-loop not started")
 
     def test_apply_gate_requires_delta_or_skip_specs(self) -> None:
         change_dir = self.root / "change"
         change_dir.mkdir()
         (change_dir / "proposal.md").write_text(
-            "Проблема: пользователи не могут сбросить пароль.", encoding="utf-8"
+            "Problem: users cannot reset their password.", encoding="utf-8"
         )
         (change_dir / "tasks.md").write_text(
-            "- [ ] T-001: добавить сброс пароля\n", encoding="utf-8"
+            "- [ ] T-001: add password reset\n", encoding="utf-8"
         )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
-        self.assert_error(result, "specs/ с дельтой или `skip_specs: true`")
+        self.assert_error(result, "specs/ with a delta or `skip_specs: true`")
 
         (change_dir / ".openspec.yaml").write_text(
             "schema: spec-driven\nskip_specs: true\n", encoding="utf-8"
@@ -434,17 +434,17 @@ class FeedbackValidatorTests(unittest.TestCase):
         change_dir = self.root / "change"
         change_dir.mkdir()
         (change_dir / "proposal.md").write_text(
-            "Проблема: пользователи не могут сбросить пароль.", encoding="utf-8"
+            "Problem: users cannot reset their password.", encoding="utf-8"
         )
         (change_dir / ".openspec.yaml").write_text(
             "schema: spec-driven\nskip_specs: true\n", encoding="utf-8"
         )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_apply(result, self.feedback, change_dir)
-        self.assert_error(result, "apply требует tasks.md")
+        self.assert_error(result, "apply requires tasks.md")
 
         (change_dir / "tasks.md").write_text(
-            "## 1. Implementation\n\n- [ ] T-001: добавить сброс пароля\n",
+            "## 1. Implementation\n\n- [ ] T-001: add password reset\n",
             encoding="utf-8",
         )
         result = verify_feedback.Result()
@@ -457,10 +457,10 @@ class FeedbackValidatorTests(unittest.TestCase):
         change_dir.mkdir(parents=True)
         result = verify_feedback.Result()
         verify_feedback.validate_gate_step(result, self.feedback, "plan", change_dir)
-        self.assert_error(result, "гейт plan требует design.md")
+        self.assert_error(result, "gate plan requires design.md")
 
         (change_dir / "design.md").write_text(
-            "# Design\n\nРешение: серверная валидация.\n", encoding="utf-8"
+            "# Design\n\nSolution: server-side validation.\n", encoding="utf-8"
         )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_step(result, self.feedback, "plan", change_dir)
@@ -495,30 +495,30 @@ class FeedbackValidatorTests(unittest.TestCase):
         frame = frame.replace("- [ ] ", "- [x] ")
         frame = frame.replace(
             "| T-001 |  |  | open |  |",
-            "| T-001 | Сформулировать проблему | PO | done | проблема описана |",
+            "| T-001 | Formulate the problem | PO | done | problem described |",
         )
         frame = frame.replace(
             "| D-001 |  |  |  | proposed |",
-            "| D-001 | Ограничить scope | мотивация | альтернатива | accepted |",
+            "| D-001 | Limit scope | motivation | alternative | accepted |",
         )
         frame = frame.replace(
             "| R-001 |  |  |  |  |  | open |",
-            "| R-001 | Размытие scope | низкая | среднее | чек-лист | PO | mitigated |",
+            "| R-001 | Scope creep | low | medium | checklist | PO | mitigated |",
         )
         (iteration / "00-frame.md").write_text(frame, encoding="utf-8")
 
         ledger = (change_dir / "feedback" / "ledger.md").read_text(encoding="utf-8")
         ledger = ledger.replace(
             "| T-001 | 1 |  |  | open |  |  |  |  |",
-            "| T-001 | 1 | Сформулировать проблему | PO | done | frame | проблема описана |  |  |",
+            "| T-001 | 1 | Formulate the problem | PO | done | frame | problem described |  |  |",
         )
         ledger = ledger.replace(
             "| D-001 | 1 |  |  |  | proposed |  |  |  |",
-            "| D-001 | 1 | Ограничить scope | мотивация | альтернатива | accepted | frame | 2026-11-27 |  |",
+            "| D-001 | 1 | Limit scope | motivation | alternative | accepted | frame | 2026-11-27 |  |",
         )
         ledger = ledger.replace(
             "| R-001 | 1 |  |  |  |  |  | open |  |",
-            "| R-001 | 1 | Размытие scope | низкая | среднее | чек-лист | PO | mitigated | frame |",
+            "| R-001 | 1 | Scope creep | low | medium | checklist | PO | mitigated | frame |",
         )
         (change_dir / "feedback" / "ledger.md").write_text(ledger, encoding="utf-8")
 
@@ -527,7 +527,7 @@ class FeedbackValidatorTests(unittest.TestCase):
             result, change_dir / "feedback", "frame", change_dir
         )
         self.assertEqual(result.errors, [])
-        self.assert_warning(result, "шаблон шага скопирован, но не заполнен")
+        self.assert_warning(result, "the step template was copied but not filled")
 
         # The lenient --all run (pre-commit) must not fail either.
         result = verify_feedback.Result()
@@ -555,7 +555,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         # Apply must fail on the same content errors the frame gate reports.
         self.assertTrue(
             set(frame_result.errors) & set(apply_result.errors),
-            f"apply не повторила ошибки frame: {apply_result.errors}",
+            f"apply did not repeat frame errors: {apply_result.errors}",
         )
 
     def test_gate_step_requires_completed_step(self) -> None:
@@ -566,7 +566,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.replace("iter-01/20-build.md", "status: complete", "status: draft")
         result = verify_feedback.Result()
         verify_feedback.validate_gate_step(result, self.feedback, "build", None)
-        self.assert_error(result, "гейт build: шаг не complete")
+        self.assert_error(result, "gate build: the step is not complete")
 
     def test_gate_archive_matches_final(self) -> None:
         # Break a final-only invariant: lose one acceptance criterion.
@@ -586,31 +586,31 @@ class FeedbackValidatorTests(unittest.TestCase):
     def test_placeholder_none_row_is_allowed(self) -> None:
         result = verify_feedback.Result()
         lines = [
-            "| ID | Задача | Владелец | Статус |",
+            "| ID | Task | Owner | Status |",
             "| --- | --- | --- | --- |",
-            "| — | Нет задач | — | — |",
+            "| — | No tasks | — | — |",
         ]
         rows = verify_feedback.validate_table(
             result,
             self.root / "x.md",
-            "Задачи",
+            "Tasks",
             lines,
             verify_feedback.TASKS_REQUIRED,
             True,
-            primary="Задача",
+            primary="Task",
         )
         self.assertEqual(rows, [])
         self.assertEqual(result.errors, [])
 
     def test_description_starting_with_none_word_is_content(self) -> None:
-        # F2: "Нет …" / "No …" may open a real description.
+        # F2: "No …" may open a real description.
         self.assertFalse(
-            verify_feedback.is_placeholder("Нет теста на пустое имя")
+            verify_feedback.is_placeholder("No test for an empty name")
         )
         self.assertFalse(verify_feedback.is_placeholder("No retry on timeout"))
-        self.assertFalse(verify_feedback.is_placeholder("Нет UI-теста"))
+        self.assertFalse(verify_feedback.is_placeholder("No UI-test"))
         # Explicit "none" markers are still recognized.
-        for marker in ("нет", "Нет задач", "нет входов", "No entries", "—", "n/a"):
+        for marker in ("no", "No tasks", "no inputs", "No entries", "—", "n/a"):
             self.assertTrue(
                 verify_feedback.is_placeholder(marker), f"{marker!r} not a marker"
             )
@@ -621,7 +621,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         # "contains" rule could not tell it from comparison signs (T-018), and
         # the trade-off is documented in the spec requirement.
         self.assertTrue(
-            verify_feedback.is_substantive("Заменить <имя изменения> на реальное", 8)
+            verify_feedback.is_substantive("Replace <change name> with a real one", 8)
         )
         self.assertFalse(verify_feedback.is_substantive("<" + "a" * 120 + ">", 8))
         self.assertTrue(verify_feedback.is_substantive("<" + "a" * 121 + ">", 8))
@@ -641,26 +641,26 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.assertEqual(result.warnings, [])
 
     def test_dash_leading_note_is_content(self) -> None:
-        # T-022: only a whole «—»/«–» cell is a marker, not «— см. T-002».
+        # T-022: only a whole \"—\"/\"–\" cell is a marker, not \"— see T-002\".
         self.assertTrue(verify_feedback.is_placeholder("—"))
         self.assertTrue(verify_feedback.is_placeholder("–"))
-        self.assertFalse(verify_feedback.is_placeholder("— см. T-002"))
+        self.assertFalse(verify_feedback.is_placeholder("— see T-002"))
 
     def test_row_described_as_none_phrase_is_substantive(self) -> None:
         result = verify_feedback.Result()
         lines = [
-            "| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |",
+            "| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |",
             "| --- | --- | --- | --- | --- | --- | --- |",
-            "| R-001 | Нет теста на пустое имя | средняя | высокое | тест | Dev | open |",
+            "| R-001 | No test for an empty name | medium | high | test | Dev | open |",
         ]
         rows = verify_feedback.validate_table(
             result,
             self.root / "x.md",
-            "Риски",
+            "Risks",
             lines,
             verify_feedback.RISKS_REQUIRED,
             True,
-            primary="Риск",
+            primary="Risk",
         )
         self.assertEqual(result.errors, [])
         self.assertEqual(len(rows), 1)
@@ -670,7 +670,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         # F9 (and defect T-018): angle brackets as comparison signs are prose,
         # including a pair of them in one sentence.
         self.assertTrue(
-            verify_feedback.is_substantive("время ответа > 200 мс", min_length=8)
+            verify_feedback.is_substantive("response time > 200 ms", min_length=8)
         )
         self.assertTrue(verify_feedback.is_substantive("retry < 3 s", min_length=8))
         self.assertTrue(
@@ -680,26 +680,26 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.assertFalse(verify_feedback.is_substantive("<change>", min_length=8))
         self.assertFalse(
             verify_feedback.is_substantive(
-                "<почему изменение не требует цикла>", min_length=8
+                "<why the change does not need a cycle>", min_length=8
             )
         )
 
     def test_empty_table_without_none_row_is_error(self) -> None:
         result = verify_feedback.Result()
         lines = [
-            "| ID | Задача | Владелец | Статус |",
+            "| ID | Task | Owner | Status |",
             "| --- | --- | --- | --- |",
         ]
         verify_feedback.validate_table(
             result,
             self.root / "x.md",
-            "Задачи",
+            "Tasks",
             lines,
             verify_feedback.TASKS_REQUIRED,
             True,
-            primary="Задача",
+            primary="Task",
         )
-        self.assert_error(result, "таблица пуста")
+        self.assert_error(result, "table is empty")
 
     def test_build_evidence_must_be_substantive(self) -> None:
         self.replace(
@@ -708,17 +708,17 @@ class FeedbackValidatorTests(unittest.TestCase):
             "OK",
         )
         result = self.validate()
-        self.assert_error(result, "без содержательного доказательства")
+        self.assert_error(result, "without substantive evidence")
 
     def test_build_commit_must_be_a_reference(self) -> None:
         self.replace("iter-01/20-build.md", "`a1b2c3d`", "sdelano")
         result = self.validate()
-        self.assert_error(result, "должен быть SHA или ссылкой")
+        self.assert_error(result, "must be a SHA or a link")
 
     def test_open_item_must_be_carried_into_learn(self) -> None:
         result = verify_feedback.Result()
         verify_feedback.validate_open_items(result, self.feedback, {"T-099": "open"}, True)
-        self.assert_error(result, "открытый пункт T-099 потерян")
+        self.assert_error(result, "open item T-099 is lost")
 
     def test_template_consumes_resolve_from_change_root(self) -> None:
         # AC-15: template consumes use change-root-relative paths; a filled
@@ -751,7 +751,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         change_dir = self.root / "change"
         change_dir.mkdir()
         (change_dir / "proposal.md").write_text(
-            "Проблема: исправить опечатку в README.", encoding="utf-8"
+            "Problem: fix a typo in README.", encoding="utf-8"
         )
         (change_dir / ".openspec.yaml").write_text(
             "schema: spec-driven\n", encoding="utf-8"
@@ -786,7 +786,7 @@ class FeedbackValidatorTests(unittest.TestCase):
             result, change_dir / "feedback", True, change_dir
         )
         self.assert_error(
-            result, "change «other-change» не совпадает с каталогом «add-password-reset»"
+            result, "change \"other-change\" does not match the directory \"add-password-reset\""
         )
 
     def test_change_frontmatter_match_is_clean(self) -> None:
@@ -809,10 +809,10 @@ class FeedbackValidatorTests(unittest.TestCase):
         # skill before the Plan step must not fail the frame gate.
         change_dir = self.change_fixture()
         (change_dir / "design.md").write_text(
-            "# Design: draft\n\n- [ ] Решить архитектуру\n", encoding="utf-8"
+            "# Design: draft\n\n- [ ] Decide the architecture\n", encoding="utf-8"
         )
         (change_dir / "tasks.md").write_text(
-            "- [ ] 1.1 Сделать всё\n", encoding="utf-8"
+            "- [ ] 1.1 Do everything\n", encoding="utf-8"
         )
         result = verify_feedback.Result()
         verify_feedback.validate_gate_step(
@@ -829,55 +829,55 @@ class FeedbackValidatorTests(unittest.TestCase):
     def test_iteration_mismatch_is_still_rejected(self) -> None:
         self.replace("iter-01/10-plan.md", "iteration: 1", "iteration: 2")
         result = self.validate()
-        self.assert_error(result, "iteration должна быть «1»")
+        self.assert_error(result, "iteration must be \"1\"")
 
     def test_row_with_id_and_empty_description_is_error_in_strict(self) -> None:
         # AC-10: an ID with an empty descriptive column is an error when
         # strict, a warning otherwise.
         result = verify_feedback.Result()
         lines = [
-            "| ID | Задача | Владелец | Статус |",
+            "| ID | Task | Owner | Status |",
             "| --- | --- | --- | --- |",
             "| T-001 |  | developer | open |",
         ]
         verify_feedback.validate_table(
             result,
             self.root / "x.md",
-            "Задачи",
+            "Tasks",
             lines,
             verify_feedback.TASKS_REQUIRED,
             True,
-            primary="Задача",
+            primary="Task",
         )
-        self.assert_error(result, "ID без описания")
+        self.assert_error(result, "ID without description")
 
     def test_row_with_id_and_empty_description_is_warning_when_draft(self) -> None:
         result = verify_feedback.Result()
         lines = [
-            "| ID | Задача | Владелец | Статус |",
+            "| ID | Task | Owner | Status |",
             "| --- | --- | --- | --- |",
             "| T-001 |  | developer | open |",
         ]
         verify_feedback.validate_table(
             result,
             self.root / "x.md",
-            "Задачи",
+            "Tasks",
             lines,
             verify_feedback.TASKS_REQUIRED,
             False,
-            primary="Задача",
+            primary="Task",
         )
-        self.assert_warning(result, "ID без описания")
+        self.assert_warning(result, "ID without description")
 
     def test_ledger_row_with_id_and_empty_description_is_error(self) -> None:
         # AC-10 on the ledger table.
         self.replace(
             "ledger.md",
-            "| R-003 | 1 | Старые сессии остаются активными |",
+            "| R-003 | 1 | Old sessions stay active |",
             "| R-003 | 1 |  |",
         )
         result = self.validate()
-        self.assert_error(result, "ID без описания")
+        self.assert_error(result, "ID without description")
 
     # --- gate-freshness (AC-1…AC-4) -------------------------------------
 
@@ -913,8 +913,8 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.stamp(change_dir, "iter-01/20-build.md", "2026-11-29T12:00:00Z")
         self.stamp(change_dir, "iter-01/30-verify.md", "2026-11-29T10:00:00Z")
         result = self.validate_change(change_dir)
-        self.assert_error(result, "verify устарел")
-        self.assert_error(result, "20-build.md обновлён позже")
+        self.assert_error(result, "verify is stale")
+        self.assert_error(result, "20-build.md updated later")
 
     def test_fresh_verify_is_accepted(self) -> None:
         change_dir = self.change_fixture()
@@ -926,16 +926,16 @@ class FeedbackValidatorTests(unittest.TestCase):
     def test_invalid_updated_is_rejected(self) -> None:
         # AC-2: a non-ISO value is a format error.
         change_dir = self.change_fixture()
-        self.stamp(change_dir, "iter-01/30-verify.md", "вчера")
+        self.stamp(change_dir, "iter-01/30-verify.md", "yesterday")
         result = self.validate_change(change_dir)
-        self.assert_error(result, "не является ISO 8601")
+        self.assert_error(result, "is not an ISO 8601")
 
     def test_missing_updated_is_warning(self) -> None:
         # AC-3: old cycles without the field stay valid.
         change_dir = self.change_fixture()
         self.clear_updated(change_dir, "iter-01/30-verify.md")
         result = self.validate_change(change_dir)
-        self.assert_warning(result, "нет updated")
+        self.assert_warning(result, "no updated")
         self.assertEqual(result.errors, [])
 
     def test_archived_change_is_not_checked_for_freshness(self) -> None:
@@ -946,7 +946,7 @@ class FeedbackValidatorTests(unittest.TestCase):
         self.stamp(change_dir, "iter-01/30-verify.md", "2026-11-29T10:00:00Z")
         result = self.validate_change(change_dir)
         self.assertEqual(result.errors, [])
-        self.assertFalse(any("нет updated" in warning for warning in result.warnings))
+        self.assertFalse(any("no updated" in warning for warning in result.warnings))
 
     # --- verify-stages (AC-5…AC-7) ---------------------------------------
 
@@ -968,22 +968,22 @@ class FeedbackValidatorTests(unittest.TestCase):
                 for stage, role, verdict, evidence in rows
             )
             section = (
-                "## Стадии проверки\n\n"
-                "| Стадия | Роль | Вердикт | Доказательство |\n"
+                "## Verification stages\n\n"
+                "| Stage | Role | Verdict | Evidence |\n"
                 "| --- | --- | --- | --- |\n"
                 f"{body}\n\n"
             )
             path = change_dir / "feedback" / "iter-01" / "30-verify.md"
             text = self.strip_section(
-                path.read_text(encoding="utf-8"), "Стадии проверки"
+                path.read_text(encoding="utf-8"), "Verification stages"
             )
-            text = text.replace("## Учтённые входы", section + "## Учтённые входы", 1)
+            text = text.replace("## Inputs Consumed", section + "## Inputs Consumed", 1)
             path.write_text(text, encoding="utf-8")
         elif declared is not None:
             path = change_dir / "feedback" / "iter-01" / "30-verify.md"
             path.write_text(
                 self.strip_section(
-                    path.read_text(encoding="utf-8"), "Стадии проверки"
+                    path.read_text(encoding="utf-8"), "Verification stages"
                 ),
                 encoding="utf-8",
             )
@@ -993,20 +993,20 @@ class FeedbackValidatorTests(unittest.TestCase):
         # AC-5: a declared stage missing from the table is an error.
         change_dir = self.stages_fixture(
             rows=[
-                ("spec", "tester", "pass", "трассировка AC-1"),
+                ("spec", "tester", "pass", "trace AC-1"),
                 ("qa", "tester", "pass", "make check"),
             ],
             declared=["spec", "code", "security", "qa"],
         )
         result = self.validate_change(change_dir)
-        self.assert_error(result, "нет объявленной стадии «code»")
-        self.assert_error(result, "нет объявленной стадии «security»")
+        self.assert_error(result, "no such stage \"code\"")
+        self.assert_error(result, "no such stage \"security\"")
 
     def test_declared_stages_without_section_are_rejected(self) -> None:
         # AC-5: the section itself is required when stages are declared.
         change_dir = self.stages_fixture(rows=None, declared=["spec", "qa"])
         result = self.validate_change(change_dir)
-        self.assert_error(result, "нет секции «Стадии проверки»")
+        self.assert_error(result, "no section \"Verification stages\"")
 
     def test_duplicate_stage_is_rejected(self) -> None:
         change_dir = self.stages_fixture(
@@ -1017,16 +1017,16 @@ class FeedbackValidatorTests(unittest.TestCase):
             declared=["qa"],
         )
         result = self.validate_change(change_dir)
-        self.assert_error(result, "дубликат стадии «qa»")
+        self.assert_error(result, "duplicate stage \"qa\"")
 
     def test_failed_stage_is_rejected(self) -> None:
         # AC-6: a fail verdict is a blocker.
         change_dir = self.stages_fixture(
-            rows=[("security", "tester", "fail", "найден секрет в коде")],
+            rows=[("security", "tester", "fail", "secret found in code")],
             declared=["security"],
         )
         result = self.validate_change(change_dir)
-        self.assert_error(result, "fail — блокер")
+        self.assert_error(result, "fail — blocker")
 
     def test_skip_requires_a_reason(self) -> None:
         # AC-6: skip without substantive evidence is an error.
@@ -1034,34 +1034,34 @@ class FeedbackValidatorTests(unittest.TestCase):
             rows=[("qa", "tester", "skip", "")], declared=["qa"]
         )
         result = self.validate_change(change_dir)
-        self.assert_error(result, "обоснуйте skip")
+        self.assert_error(result, "justify the skip")
 
     def test_pass_requires_evidence(self) -> None:
         change_dir = self.stages_fixture(
             rows=[("spec", "tester", "pass", "")], declared=["spec"]
         )
         result = self.validate_change(change_dir)
-        self.assert_error(result, "укажите доказательство стадии")
+        self.assert_error(result, "provide stage evidence")
 
     def test_unknown_declared_stage_is_rejected(self) -> None:
         change_dir = self.stages_fixture(
-            rows=[("perf", "tester", "pass", "замер latency")],
+            rows=[("perf", "tester", "pass", "latency measurement")],
             declared=["perf"],
         )
         result = self.validate_change(change_dir)
-        self.assert_error(result, "неизвестная стадия «perf»")
+        self.assert_error(result, "unknown stage \"perf\"")
 
     def test_extra_stage_is_warning_with_declaration(self) -> None:
         # AC-7: a stage outside the declared list is a warning, not an error.
         change_dir = self.stages_fixture(
             rows=[
-                ("spec", "tester", "pass", "трассировка AC-1"),
-                ("code", "tester", "pass", "ревью diff"),
+                ("spec", "tester", "pass", "trace AC-1"),
+                ("code", "tester", "pass", "diff review"),
             ],
             declared=["spec"],
         )
         result = self.validate_change(change_dir)
-        self.assert_warning(result, "вне объявленного списка")
+        self.assert_warning(result, "outside the declared list")
         self.assertFalse(any("code" in error for error in result.errors))
 
     def test_stage_section_without_declaration_is_accepted(self) -> None:

@@ -1,14 +1,14 @@
 ---
 step: build
-# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
+# iteration: iteration number (1, 2, ...; leading zeros allowed)
 iteration: <NN>
 change: <change>
 role: developer
 author: <name>
 status: draft
-# updated: ISO 8601 UTC; обновите при каждой правке артефакта (пример: 2026-11-29T14:00Z)
+# updated: ISO 8601 UTC; update it on every artifact edit (example: 2026-11-29T14:00Z)
 updated:
-# consumes: пути относительно корня изменения (openspec/changes/<change>/)
+# consumes: paths relative to the change root (openspec/changes/<change>/)
 consumes:
   - feedback/iter-<NN>/10-plan.md
   - feedback/ledger.md
@@ -19,69 +19,69 @@ next: 30-verify.md
 
 # Build: <change>
 
-> Перед началом прочитайте `.agents/agents/developer.md`.
+> Read `.agents/agents/developer.md` before you start.
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
 | T-002 |  |  |
 | D-002 |  |  |
 | R-002 |  |  |
 
-## Что сделано
+## What was done
 
-Кратко: какие изменения внесены, где, чем подтверждены.
+Briefly: what changed, where, and what confirms it.
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Доказательство | Commit |
+| ID | Task | Owner | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- |
-| T-002 |  |  | done | прогон / сборка |  |
+| T-002 |  |  | done | run / build |  |
 
-## Отклонения от плана
+## Deviations from the plan
 
-| Пункт плана | Отклонение | Причина | Новый ID |
+| Plan item | Deviation | Reason | New ID |
 | --- | --- | --- | --- |
 |  |  |  |  |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Последствия | Статус |
+| ID | Decision | Rationale | Alternatives | Consequences | Status |
 | --- | --- | --- | --- | --- | --- |
 | D-003 |  |  |  |  | accepted |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-003 |  |  |  |  |  | open |
 
-## Доказательства
+## Evidence
 
-Для каждой задачи `done` в таблице выше нужна команда **и сохранённый
-результат** (вывод или ссылка на прогон) плюс коммит (SHA или ссылка на PR).
-Голое «OK» доказательством не считается.
+For every `done` task in the table above you need the command **and the saved
+result** (output or a link to the run) plus a commit (SHA or a PR link). A bare
+"OK" does not count as evidence.
 
-- Коммиты: SHA и ссылки.
-- Тесты: команда, сохранённый вывод/результат, ссылка на прогон.
-- Линт и типы: команда и результат.
-- Безопасность: команда и результат.
-- Миграции: прямой прогон и откат.
-- Наблюдаемость: логи, метрики, трассы.
-- Сборка и артефакты: ссылки.
+- Commits: SHA and links.
+- Tests: command, saved output/result, link to the run.
+- Lint and types: command and result.
+- Security: command and result.
+- Migrations: forward run and rollback.
+- Observability: logs, metrics, traces.
+- Build and artifacts: links.
 
-## Передача в Verify
+## Handoff to Verify
 
-- Что проверять в первую очередь:
-- Известные ограничения:
-- Как запустить:
-- Открытые задачи и риски:
+- What to verify first:
+- Known limitations:
+- How to run it:
+- Open tasks and risks:
 
-## Гейт шага
+## Step Gate
 
-- [ ] Все задачи плана закрыты или отложены с причиной.
-- [ ] Для каждой задачи есть доказательство и коммит.
-- [ ] Новые решения и риски занесены в `ledger.md`.
-- [ ] Quality gates разработчика пройдены.
-- [ ] Тестировщику хватает данных для воспроизведения.
+- [ ] All plan tasks are closed or deferred with a reason.
+- [ ] Every task has evidence and a commit.
+- [ ] New decisions and risks are entered in `ledger.md`.
+- [ ] The developer quality gates pass.
+- [ ] The tester has enough to reproduce.

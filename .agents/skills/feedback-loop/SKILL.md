@@ -1,150 +1,152 @@
 ---
 name: feedback-loop
-description: Ведёт пошаговый feedback-loop для изменения OpenSpec по схеме frame → plan → build → verify → learn. Каждый шаг оставляет артефакт и обновляет реестр задач, решений и рисков, которые обязан учесть следующий шаг. Использовать при планировании, реализации, проверке и ретроспективе изменения.
+description: Runs a step-by-step feedback loop for an OpenSpec change as frame → plan → build → verify → learn. Each step leaves an artifact and updates the register of the tasks, decisions, and risks that the next step must account for. Use when planning, implementing, verifying, and reviewing a change.
 ---
 
 # Feedback loop
 
-Пошаговый цикл обратной связи. Артефакт каждого шага — вход для следующего.
-Ничего не теряется: открытые задачи, решения и риски переносятся через общий
-реестр, пока не будут закрыты, заменены или явно приняты.
+A step-by-step feedback cycle. Each step's artifact is the next step's input.
+Nothing is lost: open tasks, decisions, and risks are carried through the shared
+register until they are closed, superseded, or explicitly accepted.
 
-## Когда использовать
+## When to use
 
-- Нужно провести изменение от формулировки проблемы до обучения на результате.
-- Нужна прослеживаемость: почему принято решение, какие задачи остались, чем
-  рискуем.
-- Нужно передать работу между ролями без устных договорённостей.
+- You need to take a change from framing the problem to learning from the result.
+- You need traceability: why a decision was made, which tasks remain, what risk we
+  carry.
+- You need to hand work between roles without verbal agreements.
 
-## Поэтапное владение и коробочные скиллы
+## Step-based ownership and stock skills
 
-Фреймворк дополняет коробочный openspec, ничего не запрещая. Артефакты
-принадлежат шагам: `proposal.md` и `specs/` — собственность Frame
-(product-owner), `design.md` и `tasks.md` — собственность Plan (developer).
+The framework complements stock openspec without forbidding anything. Artifacts
+belong to steps: `proposal.md` and `specs/` are owned by Frame (product-owner),
+`design.md` and `tasks.md` by Plan (developer).
 
-Если коробочный скилл (например, `/openspec-propose`) сгенерировал артефакты
-нескольких шагов сразу, результат считается **draft** и дорабатывается на месте
-на соответствующем шаге: перегенерация не требуется и не запрещается. Гейт
-шага проверяет полноту только своего артефакта: гейт frame не требует
-design/tasks, гейт plan — 20-build.
+If a stock skill (for example, `/openspec-propose`) generated artifacts for several
+steps at once, the result counts as **draft** and is refined in place at the
+corresponding step: regeneration is neither required nor forbidden. A step gate
+checks the completeness of its own artifact only: the frame gate does not require
+design/tasks, and the plan gate does not require `20-build.md`.
 
-Создание изменения — `openspec new change <name>` (создаёт только каталог с
-`.openspec.yaml`, артефакты создаёт агент); архивация — `sh
-scripts/archive-change.sh <change>` после гейта archive. Прямой `openspec
-archive` гейт обходит и в процессе не используется.
+Creating a change is `openspec new change <name>` (it creates only the directory
+with `.openspec.yaml`; the agent creates the artifacts); archiving is `sh
+scripts/archive-change.sh <change>` after the archive gate. A direct `openspec
+archive` bypasses the gate and is not used by the process.
 
-## Intake: от согласованной идеи до готового Frame
+## Intake: from an agreed idea to a finished Frame
 
-Четыре шага, без которых цикл не начинается (исполняет владелец продукта,
+Four steps without which the cycle does not start (performed by the product owner,
 product-owner):
 
-1. `openspec new change <name>` — создаёт каталог с `.openspec.yaml`; ничего
-   больше команда не делает.
-2. `proposal.md` пишет владелец продукта: проблема и доказательства в `## Why`,
-   изменения в `## What Changes`, затронутые capabilities, non-goals, impact.
-   Черновик от `/openspec-propose` годится: доработка — на шаге Frame.
-3. Дельты `specs/<capability>/spec.md` — тоже владелец продукта: требование и
-   минимум один сценарий на требование.
-4. `python3 scripts/verify-feedback.py --change <change> --gate frame` — вход в
-   цикл; только после него начинается шаг Plan.
+1. `openspec new change <name>` — creates the directory with `.openspec.yaml`; the
+   command does nothing more.
+2. The product owner writes `proposal.md`: the problem and the evidence under
+   `## Why`, the changes under `## What Changes`, the affected capabilities,
+   non-goals, impact. A draft from `/openspec-propose` is fine: refinement happens
+   at the Frame step.
+3. The deltas `specs/<capability>/spec.md` are also the product owner's: a
+   requirement and at least one scenario per requirement.
+4. `python3 scripts/verify-feedback.py --change <change> --gate frame` — the entry
+   into the cycle; the Plan step starts only after it.
 
-Если идея еще не согласована, шагов 1–4 нет: сначала обсуждение и критерии
-приёмки, затем intake. Не начинайте с `design.md` или с кода.
+If the idea is not yet agreed, there are no steps 1–4: first the discussion and the
+acceptance criteria, then intake. Do not start with `design.md` or with code.
 
-## Куда писать
+## Where to write
 
-- `openspec/changes/<change>/feedback/`. Feedback привязан к изменению;
-  отдельного project-level пути нет.
+- `openspec/changes/<change>/feedback/`. Feedback is tied to the change; there is
+  no separate project-level path.
 
-Не перезаписывайте предыдущие итерации. При возобновлении прочитайте
-`ledger.md` и последний артефакт шага, затем продолжайте с незавершённого шага.
+Do not overwrite previous iterations. When resuming, read `ledger.md` and the last
+step artifact, then continue from the unfinished step.
 
-## Структура
+## Structure
 
 ```
 feedback/
-├── ledger.md            накопительный реестр, сквозной для итераций
-├── waiver.md            только для trivial-исключения
+├── ledger.md            cumulative register, spanning iterations
+├── waiver.md            only for the trivial exception
 └── iter-01/
-    ├── 00-frame.md      проблема, цель, метрики, scope, критерии приёмки
-    ├── 10-plan.md       план, декомпозиция, технические решения, риски
-    ├── 20-build.md      что сделано, отклонения, доказательства, риски
-    ├── 30-verify.md     проверки, дефекты, остаточные риски, рекомендация
-    └── 40-learn.md      результат против метрик, выводы, вход следующего цикла
+    ├── 00-frame.md      problem, goal, metrics, scope, acceptance criteria
+    ├── 10-plan.md       plan, decomposition, technical decisions, risks
+    ├── 20-build.md      what was done, deviations, evidence, risks
+    ├── 30-verify.md     checks, defects, residual risks, recommendation
+    └── 40-learn.md      result against metrics, conclusions, input for the next cycle
 ```
 
-Повторный цикл — `iter-02/`, `iter-03/` и так далее. Шаблоны лежат в
-`templates/` рядом с этим файлом.
+A repeat cycle is `iter-02/`, `iter-03/`, and so on. Templates live in `templates/`
+next to this file.
 
-## Инварианты
+## Invariants
 
-1. **Один шаг — один артефакт.** Шаг завершён только когда его файл заполнен и
-   `status: complete`.
-2. **Реестр обновляется на каждом шаге.** Новые задачи, решения и риски
-   добавляются в `ledger.md`; существующие меняют статус, но не удаляются.
-3. **В каждом артефакте есть три таблицы:** задачи, решения, риски. Если пунктов
-   нет, оставьте таблицу с явной записью «нет» в описательной колонке
-   (`Задача`/`Решение`/`Риск`); такую строку валидатор распознаёт и ID от неё
-   не требует.
-4. **Следующий шаг обязан учесть предыдущий.** В разделе «Учтённые входы»
-   перечислите ID из `ledger.md` и предыдущего артефакта и укажите, как каждый
-   учтён: выполнен, перенесён, закрыт, заменён.
-5. **Ничего не удаляется.** Решение помечается `superseded`, риск — `closed` или
-   `accepted`, задача — `done`, `deferred` или `cancelled`.
-6. **Шаг не начинается без гейта.** Предыдущий шаг должен быть `complete`.
-   Исключение — явный отказ от гейта, зафиксированный решением `D-###`.
-7. **Открытые пункты не теряются.** Каждый открытый пункт из предыдущего шага
-   либо адресован, либо перенесён с причиной, либо эскалирован владельцу.
-8. **Learn замыкает цикл.** Его раздел «Вход для следующего цикла» становится
-   входом нового frame.
-9. **Проверка независима.** Автор Build не может быть верификатором. В
-   `20-build.md` заполняется `author`, в `30-verify.md` — `verifier` и
-   `independent: true`, отмечен чекбокс независимости и описано, как она
-   обеспечена (отдельная сессия / агент / человек). Проверка совпадения строк —
-   лишь нижняя граница; реальная гарантия — отдельный контекст верификатора.
-10. **Завершение машинно проверяемо.** Перед архивом пройдите
+1. **One step — one artifact.** A step is complete only when its file is filled in
+   and `status: complete`.
+2. **The register is updated at every step.** New tasks, decisions, and risks are
+   added to `ledger.md`; existing ones change status but are not deleted.
+3. **Every artifact has three tables:** tasks, decisions, risks. If there are no
+   items, leave the table with an explicit "none" entry in the descriptive column
+   (`Task`/`Decision`/`Risk`); the validator recognizes such a row and does not
+   require an ID for it.
+4. **The next step must account for the previous one.** In the "Inputs Consumed"
+   section, list the IDs from `ledger.md` and from the previous artifact and state
+   how each is addressed: done, carried over, closed, superseded.
+5. **Nothing is deleted.** A decision is marked `superseded`, a risk `closed` or
+   `accepted`, a task `done`, `deferred`, or `cancelled`.
+6. **A step does not start without a gate.** The previous step must be `complete`.
+   The exception is an explicit waiver of the gate, recorded as a `D-###` decision.
+7. **Open items are not lost.** Every open item from the previous step is either
+   addressed, carried over with a reason, or escalated to the owner.
+8. **Learn closes the cycle.** Its "Input for Next Cycle" section becomes the input
+   of the new frame.
+9. **Verification is independent.** The Build author cannot be the verifier.
+   `20-build.md` is filled with `author`, and `30-verify.md` with `verifier` and
+   `independent: true`, with the independence checkbox ticked and a description of
+   how it is ensured (separate session / agent / human). A string comparison is only
+   a lower bound; the real guarantee is the verifier's separate context.
+10. **Completion is machine-checkable.** Before archiving, pass
     `python3 scripts/verify-feedback.py --change <change> --final`.
-11. **Waiver только для `trivial`.** Требуется `behavior_change: false`,
-    отсутствие изменённых `specs/` и `skip_specs: true` в `.openspec.yaml`, иначе
-    коробочный `openspec validate` потребует дельту спек.
-12. **Критерии прослеживаются по ID.** Каждый критерий `AC-n` из frame должен
-    найтись в трассировке verify; текст критерия тоже принимается, но ID
-    устойчивее к переформулировкам. Для каждого критерия указан сценарий спеки.
-13. **Гейт шага закрыт.** При `status: complete` все чекбоксы «Гейт шага»
-    отмечены, а перед архивом — и все чекбоксы «Критерии приёмки».
-14. **Открытые пункты не теряются к архиву.** Перед `--final` каждая открытая
-    задача или риск либо закрыты сменой статуса, либо перенесены в `40-learn.md`.
-15. **Каждый шаг — в отдельном контексте.** Делегируйте шаг субагенту с ролью
-    шага: frame/learn — `product-owner`, plan/build — `developer`, verify —
-    независимый `tester`. Не выполняйте discovery, реализацию и проверку в одном
-    контексте.
-16. **Проверка не старше проверенного.** Поле фронтматтера `updated` (ISO 8601,
-    например `2026-11-29T14:00Z`) фиксирует время последней правки артефакта.
-    Если frame/plan/build обновлён позже завершённого `30-verify.md`, гейт verify
-    и архивная проверка падают: перезапустите verify на текущем состоянии.
-    Поле необязательно — старые циклы получают только предупреждение.
-17. **Стадии проверки — по объявлению.** Изменение может объявить
-    `x-verify-stages` в `.openspec.yaml` (`spec`, `code`, `security`, `qa`). Тогда
-    в `30-verify.md` обязательна секция «Стадии проверки» с вердиктом на каждую
-    стадию: `pass` с доказательством, `skip` с обоснованной причиной или `fail`
-    (блокер). Без объявления секция необязательна.
+11. **A waiver is only for `trivial`.** It requires `behavior_change: false`, no
+    changed `specs/`, and `skip_specs: true` in `.openspec.yaml`, otherwise the
+    stock `openspec validate` demands a spec delta.
+12. **Criteria are traced by ID.** Every `AC-n` criterion from the frame must appear
+    in the verify traceability; the criterion text is also accepted, but an ID is
+    more robust to rewording. Each criterion names its spec scenario.
+13. **The step gate is closed.** With `status: complete`, all "Step Gate" checkboxes
+    are ticked, and before archiving all "Acceptance Criteria" checkboxes are too.
+14. **Open items are not lost before archiving.** Before `--final`, every open task
+    or risk is either closed by a status change or carried over into
+    `40-learn.md`.
+15. **Every step in a separate context.** Delegate the step to a subagent with the
+    step's role: frame/learn — `product-owner`, plan/build — `developer`, verify —
+    an independent `tester`. Do not do discovery, implementation, and verification
+    in one context.
+16. **The verification is not older than what it verified.** The frontmatter field
+    `updated` (ISO 8601, for example `2026-11-29T14:00Z`) records the time of the
+    artifact's last edit. If frame/plan/build is updated after a completed
+    `30-verify.md`, the verify gate and the archive check fail: rerun verify on the
+    current state. The field is optional — older cycles only get a warning.
+17. **Verification stages are opt-in.** A change may declare `x-verify-stages` in
+    `.openspec.yaml` (`spec`, `code`, `security`, `qa`). Then `30-verify.md` must
+    have a "Verification stages" section with a verdict for each stage: `pass` with
+    evidence, `skip` with a justified reason, or `fail` (blocker). Without the
+    declaration the section is optional.
 
-## Шаги
+## Steps
 
-| Шаг | Роль | Вход | Выход | Гейт |
+| Step | Role | Input | Output | Gate |
 | --- | --- | --- | --- | --- |
-| Frame | `product-owner` | proposal, specs, предыдущий learn | `00-frame.md` | Есть проблема, измеримая цель, scope/non-goals, критерии приёмки |
-| Plan | `developer` | frame, specs, design | `10-plan.md` + `tasks.md` | Задачи с DoD, решения с обоснованием, риски со смягчением |
-| Build | `developer` | plan, tasks | `20-build.md` | Задачи закрыты или отложены, quality gates пройдены, есть доказательства и коммиты |
-| Verify | `tester` | build, specs, критерии приёмки | `30-verify.md` | Критерии прослеживаются до проверок, проверка независима, блокеров нет |
-| Learn | `product-owner` + все | все артефакты и метрики | `40-learn.md` | Результат сверен с метриками, есть вход для следующего цикла |
+| Frame | `product-owner` | proposal, specs, previous learn | `00-frame.md` | Problem, measurable goal, scope/non-goals, acceptance criteria present |
+| Plan | `developer` | frame, specs, design | `10-plan.md` + `tasks.md` | Tasks with DoD, decisions with rationale, risks with mitigation |
+| Build | `developer` | plan, tasks | `20-build.md` | Tasks closed or deferred, quality gates passed, evidence and commits present |
+| Verify | `tester` | build, specs, acceptance criteria | `30-verify.md` | Criteria traced to checks, verification independent, no blockers |
+| Learn | `product-owner` + everyone | all artifacts and metrics | `40-learn.md` | Result reconciled with metrics, input for the next cycle present |
 
-### Гейты
+### Gates
 
-Гейт предыдущего шага обязателен для следующего. Все команды — часть
-`scripts/verify-feedback.py`; `archive` равен `--final`.
+The previous step's gate is mandatory for the next one. All commands are part of
+`scripts/verify-feedback.py`; `archive` equals `--final`.
 
-| Гейт | Команда |
+| Gate | Command |
 | --- | --- |
 | Frame | `verify-feedback.py --change <c> --gate frame` |
 | Plan | `verify-feedback.py --change <c> --gate plan` |
@@ -156,109 +158,110 @@ feedback/
 
 ### Frame
 
-Сформулируйте проблему и ожидаемый результат. Зафиксируйте метрики успеха и
-контрметрики, scope, non-goals, допущения и риски. Определите критерии приёмки,
-проверяемые тестировщиком. Начальные задачи и решения могут быть гипотезами —
-помечайте их.
+State the problem and the expected result. Record the success metrics and
+counter-metrics, the scope, the non-goals, the assumptions, and the risks. Define
+acceptance criteria that the tester can verify. Initial tasks and decisions may be
+hypotheses — mark them as such.
 
 ### Plan
 
-Разложите работу на задачи с критериями готовности. Опишите технические решения,
-альтернативы и trade-offs. Свяжите каждую задачу с требованием или критерием
-приёмки. Добавьте риски реализации и план проверки.
+Break the work down into tasks with definition of done. Describe the technical
+decisions, alternatives, and trade-offs. Tie every task to a requirement or an
+acceptance criterion. Add implementation risks and the test plan.
 
-Создайте или обновите `openspec/changes/<change>/tasks.md` — чек-лист задач
-для коробочного OpenSpec (его читают `openspec archive` и скилл
-`/openspec-apply-change`). Каждый пункт вида `- [ ] T-001: текст задачи`
-зеркалирует задачу реестра; отмечайте пункт закрытым синхронно со статусом
-`done` в `ledger.md`.
+Create or update `openspec/changes/<change>/tasks.md` — the task checklist for
+stock OpenSpec (read by `openspec archive` and the `/openspec-apply-change` skill).
+Every entry of the form `- [ ] T-001: task text` mirrors a register task; tick an
+entry closed at the same time as its `done` status in `ledger.md`.
 
 ### Build
 
-Выполняйте задачи по одной, фиксируя отклонения и новые решения. Для каждой
-задачи оставьте доказательство и коммит. Новые риски и задачи добавляйте сразу.
+Execute the tasks one at a time, recording deviations and new decisions. For every
+task leave evidence and a commit. Add new risks and tasks immediately.
 
-Коммитьте по одному законченному срезу: один коммит — одна функция или её часть,
-независимые функции — разными коммитами (см. `CONTRIBUTING.md`).
+Commit one finished slice at a time: one commit — one feature or a part of it,
+independent features — separate commits (see `CONTRIBUTING.md`).
 
 ### Verify
 
-Проверяйте от требований и рисков, а не от реализации. Постройте трассировку
-«критерий → сценарий спеки → проверка → результат». Дефекты заводите как задачи
-с приоритетом и воспроизведением. Остаточные риски и рекомендация release /
-no-release — обязательны. Проверку выполняет независимый агент, сессия или
-человек: делегируйте Verify отдельному субагенту-тестировщику с чистым
-контекстом, без истории Build.
+Verify from the requirements and risks, not from the implementation. Build the
+traceability "criterion → spec scenario → verification → result". File defects as
+tasks with priority and reproduction. Residual risks and a release / no-release
+recommendation are mandatory. Verification is done by an independent agent, session,
+or human: delegate Verify to a separate tester subagent with a clean context and no
+Build history.
 
-Перед завершением проверки обновите `updated` в `30-verify.md` и убедитесь, что
-проверены последние версии frame/plan/build (гейт сверит timestamps). Если
-изменение объявило `x-verify-stages`, заполните секцию «Стадии проверки»:
-пропуск стадии — ошибка, `skip` требует причины, `fail` — блокер.
+Before finishing the verification, update `updated` in `30-verify.md` and make sure
+the latest versions of frame/plan/build were verified (the gate compares
+timestamps). If the change declared `x-verify-stages`, fill in the "Verification
+stages" section: skipping a stage is an error, `skip` requires a reason, `fail` is a
+blocker.
 
 ### Learn
 
-Сверьте факт с метриками frame. Зафиксируйте, что сработало, что нет, какие
-решения сохранить или отменить. Сформулируйте вход для следующего цикла: новые
-задачи, риски, гипотезы. Обновите proposal/backlog или заархивируйте изменение,
-если цель достигнута.
+Reconcile the actual result with the frame metrics. Record what worked, what did
+not, and which decisions to keep or revert. Formulate the input for the next cycle:
+new tasks, risks, hypotheses. Update the proposal/backlog or archive the change if
+the goal is met.
 
-## Форматы
+## Formats
 
-- ID: `T-001` задачи, `D-001` решения, `R-001` риски. Сквозная нумерация в
-  пределах изменения.
-- `updated`: ISO 8601 (`YYYY-MM-DD` или `YYYY-MM-DDTHH:MM[:SS]Z`, допускается
-  смещение `±HH:MM`). Обновляйте при каждой правке артефакта: иначе гейт не
-  отличит актуальную проверку от устаревшей.
-- Статусы задач: `open`, `in_progress`, `done`, `deferred`, `cancelled`.
-- Статусы решений: `proposed`, `accepted`, `superseded`.
-- Статусы рисков: `open`, `mitigated`, `accepted`, `closed`.
-- Каждая запись содержит владельца, итерацию, шаг, где возникла, и дату.
-- Решения и задачи, дошедшие до коммита, содержат SHA или ссылку на ADR/PR.
+- IDs: `T-001` tasks, `D-001` decisions, `R-001` risks. Numbering spans the whole
+  change.
+- `updated`: ISO 8601 (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]Z`, the `±HH:MM` offset
+  is allowed). Update it on every artifact edit: otherwise the gate cannot tell a
+  current verification from a stale one.
+- Task statuses: `open`, `in_progress`, `done`, `deferred`, `cancelled`.
+- Decision statuses: `proposed`, `accepted`, `superseded`.
+- Risk statuses: `open`, `mitigated`, `accepted`, `closed`.
+- Every entry carries the owner, the iteration, the step where it arose, and the
+  date.
+- Decisions and tasks that reached a commit carry a SHA or a link to the ADR/PR.
 
-## Как запускать
+## How to run
 
-0. Делегируйте шаг субагенту с ролью шага — отдельный контекст на каждый шаг
-   (см. инвариант 15). Передайте ему явно: изменение и `iter-NN`; путь шага и
-   его артефакта; файлы для чтения (`proposal.md`, `specs/`, `design.md`,
-   предыдущий артефакт, `ledger.md`); открытые ID из ledger; команду гейта
-   (`--gate <step>`); кому передать результат дальше. Перед началом реализации
-   (Build) пройдите гейт:
+0. Delegate the step to a subagent with the step's role — a separate context per
+   step (see invariant 15). Pass it explicitly: the change and `iter-NN`; the path
+   of the step and its artifact; the files to read (`proposal.md`, `specs/`,
+   `design.md`, the previous artifact, `ledger.md`); the open IDs from the ledger;
+   the gate command (`--gate <step>`); whom to hand the result to next. Before
+   starting implementation (Build), pass the gate:
    ```sh
    python3 scripts/verify-feedback.py --change <change> --gate apply
    ```
-   Он падает, пока нет завершённого `00-frame.md`, `ledger.md` с корректной
-   структурой, содержательного `proposal.md` и `specs/` (или `skip_specs:
-   true`) — или валидного `waiver.md` для trivial.
-1. Определите change или slug и номер итерации `NN`. Во frontmatter артефактов
-   укажите `iteration:` без ведущих нулей (`1`, `2`, …); ведущие нули
-   допускаются и тоже проходят валидатор. Имя каталога — `iter-01`,
-   `iter-02` с ведущими нулями.
-2. Создайте каталог и скопируйте шаблон реестра (только для первой итерации):
+   It fails while there is no completed `00-frame.md`, no `ledger.md` with the
+   correct structure, no substantive `proposal.md` and `specs/` (or `skip_specs:
+   true`) — or no valid `waiver.md` for trivial.
+1. Determine the change or slug and the iteration number `NN`. In the artifact
+   frontmatter set `iteration:` without leading zeros (`1`, `2`, …); leading zeros
+   are allowed and also pass the validator. The directory name is `iter-01`,
+   `iter-02` with leading zeros.
+2. Create the directory and copy the register template (first iteration only):
    ```sh
    mkdir -p openspec/changes/<change>/feedback/iter-01
    cp .agents/skills/feedback-loop/templates/ledger.md openspec/changes/<change>/feedback/ledger.md
    ```
-3. Скопируйте шаблон **только текущего шага** в каталог итерации (не все
-   сразу — валидатор воспринимает незаполненный шаблон как draft и не
-   проверяет его, но копия следующего шага нужна лишь когда вы к нему
-   перешли):
+3. Copy the template of the **current step only** into the iteration directory (not
+   all of them at once — the validator treats an unfilled template as draft and does
+   not check it, but a copy of the next step is only needed once you have moved to
+   it):
    ```sh
    cp .agents/skills/feedback-loop/templates/00-frame.md openspec/changes/<change>/feedback/iter-01/00-frame.md
    ```
-4. Прочитайте входы и `ledger.md`. Заполните раздел «Учтённые входы» с ID.
-5. Заполните задачи, решения и риски, обновите `ledger.md` и журнал шагов.
-6. Поставьте `status: complete` только после прохождения гейта.
-7. Передайте следующему шагу короткое резюме: что учесть, что открыто, что
-   блокирует.
-8. Перед архивом выполните:
+4. Read the inputs and `ledger.md`. Fill in the "Inputs Consumed" section with IDs.
+5. Fill in the tasks, decisions, and risks, update `ledger.md` and the step log.
+6. Set `status: complete` only after passing the gate.
+7. Hand the next step a short summary: what to account for, what is open, what
+   blocks.
+8. Before archiving, run:
    ```sh
    python3 scripts/verify-feedback.py --change <change> --final
    ```
 
-## Правила качества
+## Quality rules
 
-- Задача без критерия готовности — не задача.
-- Решение без обоснования и альтернатив — не решение.
-- Риск без вероятности, влияния, смягчения и владельца — не риск.
-- «Сделано» без доказательства и коммита не считается выполненным.
-- Нельзя ослаблять проверки или скрывать дефекты ради завершения шага.
+- A task without a definition of done is not a task.
+- A decision without a rationale and alternatives is not a decision.
+- A risk without likelihood, impact, mitigation, and an owner is not a risk.
+- "Done" without evidence and a commit does not count as done.
+- You must not weaken checks or hide defects just to finish a step.

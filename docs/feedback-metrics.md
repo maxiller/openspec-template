@@ -1,52 +1,55 @@
-# Метрики feedback-loop
+> [Read in Russian: feedback-metrics.ru.md](feedback-metrics.ru.md)
 
-Пилот: 3–5 эквивалентных изменений до и после внедрения P0/P1. Замеряются на
-архивных изменениях, чтобы не влиять на текущую работу.
+# Feedback-loop metrics
 
-## Метрики
+Pilot: 3–5 equivalent changes before and after adopting P0/P1. Measured on
+archived changes so that current work is not affected.
 
-| Метрика | Определение | Цель |
+## Metrics
+
+| Metric | Definition | Target |
 | --- | --- | --- |
-| Полнота ledger | Доля изменений, где все шаги, ID и обязательные поля заполнены | ≥ 90% |
-| Трассировка критериев | Доля критериев приёмки, у которых есть сценарий спеки, проверка и результат | 100% |
-| Воспроизводимость доказательств | Доля задач `done` с коммитом и командой/ссылкой | 100% |
-| Обход процесса | Доля изменений `bypassed` (закрытые задачи без `feedback/`) и waiver без основания `trivial` | 0% |
-| Самоподтверждение | Доля verify, где верификатор совпал с автором Build/Plan | 0% |
-| Готовность к архиву | Доля изменений, проходящих `--final` | Растёт |
-| Время до verify | Время от Build complete до Verify complete | Не растёт |
-| Свежесть проверки | Доля завершённых verify, которые не старше проверенных frame/plan/build | 100% |
-| Полнота стадий | Доля изменений с `x-verify-stages`, где все объявленные стадии имеют вердикт | 100% |
-| Дефекты после релиза | Дефекты, найденные вне цикла, на изменение | Снижается |
+| Ledger completeness | Share of changes where all steps, IDs, and required fields are filled in | ≥ 90% |
+| Criteria traceability | Share of acceptance criteria that have a spec scenario, a check, and a result | 100% |
+| Evidence reproducibility | Share of `done` tasks with a commit and a command/link | 100% |
+| Process bypass | Share of `bypassed` changes (closed tasks without `feedback/`) and waivers without a `trivial` basis | 0% |
+| Self-confirmation | Share of verifies where the verifier matched the author of Build/Plan | 0% |
+| Archive readiness | Share of changes that pass `--final` | Growing |
+| Time to verify | Time from Build complete to Verify complete | Not growing |
+| Verify freshness | Share of completed verifies that are not older than the frame/plan/build they verified | 100% |
+| Stage completeness | Share of changes with `x-verify-stages` where all declared stages have a verdict | 100% |
+| Post-release defects | Defects found outside the loop, per change | Decreasing |
 
-## Как собирать
+## How to collect
 
-- Автоматически: `python3 scripts/feedback-report.py --all --include-archive`
-  (или `--json` для машинной обработки). Отчёт считает полноту ledger,
-  трассировку критериев, воспроизводимость доказательств, самоподтверждение,
-  долю waiver, долю `not-started`/`bypassed`, готовность к архиву
-  (`ready_to_archive`) и время до verify. Валидность считается без `--final`,
-  поэтому незавершённое изменение не выглядит «сломанным».
-- Строгая проверка формы и гейтов: `python3 scripts/verify-feedback.py --all --include-archive`.
-- Свежесть и стадии машинно видны в гейтах: `--gate verify` падает, если
-  `updated` verify старше build/plan/frame, и если объявленная стадия
-  отсутствует или имеет `fail`/необоснованный `skip`.
-- Гейт шага: `python3 scripts/verify-feedback.py --change <change> --gate <step>`
+- Automatically: `python3 scripts/feedback-report.py --all --include-archive`
+  (or `--json` for machine processing). The report computes ledger completeness,
+  criteria traceability, evidence reproducibility, self-confirmation, the waiver
+  share, the share of `not-started`/`bypassed`, archive readiness
+  (`ready_to_archive`), and time to verify. Validity is computed without
+  `--final`, so an unfinished change does not look "broken".
+- Strict form and gate checks: `python3 scripts/verify-feedback.py --all --include-archive`.
+- Freshness and stages are machine-visible in the gates: `--gate verify` fails if
+  the verify `updated` is older than build/plan/frame, and if a declared stage is
+  missing or has `fail`/an unjustified `skip`.
+- Step gate: `python3 scripts/verify-feedback.py --change <change> --gate <step>`
   (`frame|plan|build|verify|learn`).
-- Гейт перед `apply`: `python3 scripts/verify-feedback.py --change <change> --gate apply`.
-- Гейт перед архивом: `--gate archive` (равен `--final`).
-- Вручную: выборочная проверка 2–3 изменений на воспроизводимость доказательств.
-- Результаты пилота записывать в таблицу с колонками «до», «после», «вывод».
+- Gate before `apply`: `python3 scripts/verify-feedback.py --change <change> --gate apply`.
+- Gate before archiving: `--gate archive` (equals `--final`).
+- Manually: spot-check 2–3 changes for evidence reproducibility.
+- Record the pilot results in a table with the columns "before", "after", and
+  "conclusion".
 
-## Базовая линия (baseline)
+## Baseline
 
-Зафиксируйте первый автоматический отчёт до внедрения изменений и храните его
-рядом с результатами пилота — это «до». Пример запуска на эталонном цикле:
+Capture the first automatic report before adopting the changes and keep it next
+to the pilot results — that is the "before". Example run on the reference loop:
 
 ```sh
 python3 scripts/feedback-report.py --path examples/feedback
 ```
 
-## Критерий успеха пилота
+## Pilot success criterion
 
-Процесс считается внедрённым, если полнота ledger ≥ 90%, трассировка 100%,
-самоподтверждение 0% и обход процесса объяснён waiver'ами.
+The process counts as adopted when ledger completeness is ≥ 90%, traceability is
+100%, self-confirmation is 0%, and process bypass is explained by waivers.

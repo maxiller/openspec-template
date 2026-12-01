@@ -40,13 +40,13 @@ printf 'schema: spec-driven\ncreated: %s\nskip_specs: true\n' "$(date +%F)" \
 printf '%s\n' \
   '## 1. Implementation' \
   '' \
-  "- [ ] T-001: Форма профиля" \
+  "- [ ] T-001: Profile form" \
   > "openspec/changes/$change/tasks.md"
 printf '%s\n' \
   '# Proposal' \
   '' \
-  'Проблема: пользователи не могут завести профиль.' \
-  'Изменение: добавляем форму профиля.' \
+  'Problem: users cannot create a profile.' \
+  'Change: add a profile form.' \
   > "openspec/changes/$change/proposal.md"
 
 # Fill frame and ledger minimally but strictly: one real row per table, the
@@ -66,32 +66,32 @@ frame = frame.replace("status: draft", "status: complete")
 frame = frame.replace("- [ ] ", "- [x] ")
 frame = frame.replace(
     "| T-001 |  |  | open |  |",
-    "| T-001 | Сформулировать проблему | PO | done | проблема описана |",
+    "| T-001 | Formulate the problem | PO | done | problem described |",
 )
 frame = frame.replace(
     "| D-001 |  |  |  | proposed |",
-    "| D-001 | Ограничить scope | мотивация | альтернатива | accepted |",
+    "| D-001 | Limit scope | motivation | alternative | accepted |",
 )
 frame = frame.replace(
     "| R-001 |  |  |  |  |  | open |",
-    "| R-001 | Размытие scope | низкая | среднее | чек-лист | PO | mitigated |",
+    "| R-001 | Scope creep | low | medium | checklist | PO | mitigated |",
 )
 (iter_dir / "00-frame.md").write_text(frame, encoding="utf-8")
 
 ledger = (change_dir / "feedback" / "ledger.md").read_text(encoding="utf-8")
 ledger = ledger.replace(
     "| T-001 | 1 |  |  | open |  |  |  |  |",
-    "| T-001 | 1 | Сформулировать проблему | PO | done | frame |"
-    " проблема описана |  |  |",
+    "| T-001 | 1 | Formulate the problem | PO | done | frame |"
+    " problem described |  |  |",
 )
 ledger = ledger.replace(
     "| D-001 | 1 |  |  |  | proposed |  |  |  |",
-    "| D-001 | 1 | Ограничить scope | мотивация | альтернатива | accepted"
+    "| D-001 | 1 | Limit scope | motivation | alternative | accepted"
     " | frame | 2026-11-27 |  |",
 )
 ledger = ledger.replace(
     "| R-001 | 1 |  |  |  |  |  | open |  |",
-    "| R-001 | 1 | Размытие scope | низкая | среднее | чек-лист | PO"
+    "| R-001 | 1 | Scope creep | low | medium | checklist | PO"
     " | mitigated | frame |",
 )
 (change_dir / "feedback" / "ledger.md").write_text(ledger, encoding="utf-8")

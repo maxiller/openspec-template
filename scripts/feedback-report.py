@@ -63,9 +63,9 @@ def ledger_open_items(feedback: Path) -> tuple[int, int]:
         return 0, 0
     sections = vf.parse_sections(path.read_text(encoding="utf-8"))
     tasks_open = _count_status(
-        sections.get("Задачи", []), {"open", "in_progress"}
+        sections.get("Tasks", []), {"open", "in_progress"}
     )
-    risks_open = _count_status(sections.get("Риски", []), {"open", "mitigated"})
+    risks_open = _count_status(sections.get("Risks", []), {"open", "mitigated"})
     return tasks_open, risks_open
 
 
@@ -74,9 +74,9 @@ def _count_status(lines: list[str], open_statuses: set[str]) -> int:
     if parsed is None:
         return 0
     header, rows = parsed
-    if "Статус" not in header:
+    if "Status" not in header:
         return 0
-    index = header.index("Статус")
+    index = header.index("Status")
     return sum(
         1
         for row in vf.non_empty_rows(rows)
@@ -87,15 +87,15 @@ def _count_status(lines: list[str], open_statuses: set[str]) -> int:
 def build_evidence(build: Path) -> tuple[int, int]:
     """Return (done tasks, done tasks with evidence and commit)."""
     sections = vf.parse_sections(build.read_text(encoding="utf-8"))
-    parsed = vf.parse_table(sections.get("Задачи", []))
+    parsed = vf.parse_table(sections.get("Tasks", []))
     if parsed is None:
         return 0, 0
     header, rows = parsed
-    needed = {"Статус", "Доказательство", "Commit"}
+    needed = {"Status", "Evidence", "Commit"}
     if not needed <= set(header):
         return 0, 0
-    status_i = header.index("Статус")
-    evidence_i = header.index("Доказательство")
+    status_i = header.index("Status")
+    evidence_i = header.index("Evidence")
     commit_i = header.index("Commit")
     done = reproducible = 0
     for row in vf.non_empty_rows(rows):
@@ -111,13 +111,13 @@ def traceability(frame: Path, verify: Path) -> tuple[int, int]:
     """Return (acceptance criteria, criteria traced in verify)."""
     criteria = vf.extract_criteria_entries(frame)
     sections = vf.parse_sections(verify.read_text(encoding="utf-8"))
-    parsed = vf.parse_table(sections.get("Трассировка критериев", []))
+    parsed = vf.parse_table(sections.get("Criteria Traceability", []))
     trace_ids: set[str] = set()
     traced_text: set[str] = set()
     if parsed is not None:
         header, rows = parsed
-        if "Критерий приёмки" in header:
-            index = header.index("Критерий приёмки")
+        if "Acceptance Criterion" in header:
+            index = header.index("Acceptance Criterion")
             for row in vf.non_empty_rows(rows):
                 value = vf.row_value(row, index)
                 ac = vf.AC_ID_RE.fullmatch(value.strip())
@@ -140,15 +140,15 @@ def time_to_verify_days(feedback: Path) -> int | None:
     if not path.is_file():
         return None
     sections = vf.parse_sections(path.read_text(encoding="utf-8"))
-    parsed = vf.parse_table(sections.get("Журнал шагов", []))
+    parsed = vf.parse_table(sections.get("Step log", []))
     if parsed is None:
         return None
     header, rows = parsed
-    if not {"Шаг", "Статус", "Дата"} <= set(header):
+    if not {"Step", "Status", "Date"} <= set(header):
         return None
-    step_i = header.index("Шаг")
-    status_i = header.index("Статус")
-    date_i = header.index("Дата")
+    step_i = header.index("Step")
+    status_i = header.index("Status")
+    date_i = header.index("Date")
     dates: dict[str, date] = {}
     for row in vf.non_empty_rows(rows):
         if vf.row_value(row, status_i).lower() != "complete":
@@ -324,12 +324,12 @@ def print_human(changes: list[dict], summary: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Report feedback-loop metrics")
     target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--change", help="имя изменения в openspec/changes")
-    target.add_argument("--all", action="store_true", help="все активные изменения")
-    target.add_argument("--path", help="путь к каталогу feedback")
-    parser.add_argument("--root", default=".", help="корень проекта")
-    parser.add_argument("--include-archive", action="store_true", help="с --all также архивные изменения")
-    parser.add_argument("--json", action="store_true", help="вывести отчёт в JSON")
+    target.add_argument("--change", help="change name in openspec/changes")
+    target.add_argument("--all", action="store_true", help="all active changes")
+    target.add_argument("--path", help="path to the feedback directory")
+    parser.add_argument("--root", default=".", help="project root")
+    parser.add_argument("--include-archive", action="store_true", help="with --all, also archived changes")
+    parser.add_argument("--json", action="store_true", help="output the report as JSON")
     args = parser.parse_args()
 
     targets = discover_feedback(args)

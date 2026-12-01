@@ -1,60 +1,62 @@
-# Правила коммитов
+> [Read in Russian: CONTRIBUTING.ru.md](CONTRIBUTING.ru.md)
 
-## Главное правило
+# Commit rules
 
-Каждый коммит содержит **одну законченную функцию или её законченную часть**.
-Две независимые функции коммитятся разными коммитами.
+## The main rule
 
-- **Функция** — наблюдаемое поведение или возможность: endpoint, команда,
-  пользовательский сценарий, правило валидации.
-- **Часть функции** — связный вертикальный срез, который уже работает и
-  проверяется: выдача токена, endpoint сброса пароля, форма сброса пароля.
-- **Независимые функции** — то, что можно выпустить, откатить и объяснить
-  отдельно.
+Every commit contains **one finished feature or a finished part of it**.
+Two independent features are committed as separate commits.
 
-## Что коммитить вместе
+- **Feature** — observable behavior or capability: an endpoint, a command, a
+  user scenario, a validation rule.
+- **Part of a feature** — a coherent vertical slice that already works and is
+  tested: issuing a token, the password reset endpoint, the password reset form.
+- **Independent features** — things that can be released, reverted, and
+  explained separately.
 
-- Код функции, её тесты и относящуюся к ней документацию.
-- Миграции и изменения конфигурации, без которых функция не работает.
-- Обновление спеки/design, если оно является частью этой же функции.
+## What to commit together
 
-## Что коммитить отдельно
+- A feature's code, its tests, and the documentation that belongs to it.
+- Migrations and configuration changes without which the feature does not work.
+- A spec/design update, if it is part of that same feature.
 
-- Две независимые функции.
-- Рефакторинг, который не требуется для функции.
-- Исправление дефекта и новую функциональность.
-- Обновление зависимостей.
-- Массовое форматирование или переименование, не связанное с логикой.
-- Изменения CI, не требуемые функцией.
+## What to commit separately
 
-Если в рабочем дереве смешались независимые изменения, разделите их на
-несколько коммитов, а не отправляйте одним.
+- Two independent features.
+- Refactoring that the feature does not require.
+- A defect fix and new functionality.
+- Dependency updates.
+- Mass formatting or renaming unrelated to logic.
+- CI changes that the feature does not require.
 
-## Как делить большую функцию
+If independent changes have mixed in the working tree, split them into several
+commits instead of sending them as one.
 
-Делите по вертикальным срезам, а не по слоям:
+## How to split a large feature
 
-1. `feat(auth): add password reset token issuing` — доменная логика + тесты.
-2. `feat(auth): add password reset endpoint` — API + тесты.
-3. `feat(auth): add password reset form` — UI + тесты.
+Split by vertical slices, not by layers:
 
-Не делайте отдельные коммиты «код» и «тесты»: тесты части функции идут с ней.
-Каждый срез должен собираться и проходить свои проверки.
+1. `feat(auth): add password reset token issuing` — domain logic + tests.
+2. `feat(auth): add password reset endpoint` — API + tests.
+3. `feat(auth): add password reset form` — UI + tests.
 
-## Сообщение коммита
+Do not make separate "code" and "tests" commits: the tests of a feature part go
+with it. Every slice must build and pass its own checks.
 
-Рекомендуемый формат — Conventional Commits:
+## Commit message
+
+The recommended format is Conventional Commits:
 
 ```
-<type>(<scope>): <краткое описание в императиве>
+<type>(<scope>): <concise description in the imperative>
 
-<зачем и что изменено, если это не очевидно из заголовка>
+<why and what changed, if the subject does not make it obvious>
 ```
 
-Типы: `feat`, `fix`, `refactor`, `test`, `docs`, `perf`, `build`, `ci`,
+Types: `feat`, `fix`, `refactor`, `test`, `docs`, `perf`, `build`, `ci`,
 `chore`.
 
-Примеры:
+Examples:
 
 ```
 feat(auth): add password reset token issuing
@@ -63,31 +65,31 @@ refactor(auth): extract token repository
 docs(openspec): describe feedback loop
 ```
 
-Заголовок отвечает на вопрос «что сделано», тело — «зачем» и «какие
-последствия». Не описывайте в теле пересказ диффа.
+The subject answers "what was done", the body answers "why" and "what the
+consequences are". Do not retell the diff in the body.
 
-## Чек-лист перед коммитом
+## Checklist before committing
 
-- [ ] Изменение относится к одной функции или её части.
-- [ ] В коммите нет посторонних изменений.
-- [ ] Код, тесты и документация этой функции вместе.
-- [ ] Коммит собирается и проходит релевантные проверки.
-- [ ] Коммит можно откатить, не откатывая независимую функцию.
-- [ ] Сообщение объясняет причину изменения.
-- [ ] В коммите нет секретов, токенов и персональных данных.
+- [ ] The change belongs to one feature or one part of it.
+- [ ] The commit contains no unrelated changes.
+- [ ] The code, tests, and documentation of this feature are together.
+- [ ] The commit builds and passes the relevant checks.
+- [ ] The commit can be reverted without reverting an independent feature.
+- [ ] The message explains the reason for the change.
+- [ ] The commit contains no secrets, tokens, or personal data.
 
-## Правила этого репозитория (шаблон)
+## Rules of this repository (the template)
 
-- Разработка шаблона ведётся в ветке `feat/template-delta`, не в `main`.
-- В `main` остаётся один коммит; мерж — только после завершения разработки.
-- `specs/` и `changes/` игнорируются только в шаблоне; `scripts/init-project.sh`
-  снимает этот блок в новом проекте и ставит `core.hooksPath=.githooks`.
-- Перед шагом изменения: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
-- Перед архивом изменения: `python3 scripts/verify-feedback.py --change <change> --gate archive`
-  (равен `--final`). Архивация — только через хелпер:
-  `sh scripts/archive-change.sh <change>` (гейт → `openspec archive` → проверка
-  архива).
-- Локальный `pre-commit` (`.githooks/pre-commit`) гоняет `verify-feedback.py --all`;
-  установка — `make hooks` или `init-project.sh`.
-- В CI: `python3 scripts/verify-feedback.py --all` и `openspec validate --all`.
-- Локально перед отправкой: `make check` (тесты, эталонный цикл, отчёт, OpenSpec).
+- Template development happens on the `feat/template-delta` branch, not on `main`.
+- `main` keeps a single commit; merging happens only once development is finished.
+- `specs/` and `changes/` are ignored only in the template; `scripts/init-project.sh`
+  removes that block in a new project and sets `core.hooksPath=.githooks`.
+- Before a step of a change: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
+- Before archiving a change: `python3 scripts/verify-feedback.py --change <change> --gate archive`
+  (equals `--final`). Archiving only through the helper:
+  `sh scripts/archive-change.sh <change>` (gate → `openspec archive` → archive
+  validation).
+- The local `pre-commit` (`.githooks/pre-commit`) runs `verify-feedback.py --all`;
+  install it with `make hooks` or `init-project.sh`.
+- In CI: `python3 scripts/verify-feedback.py --all` and `openspec validate --all`.
+- Locally before sending: `make check` (tests, the reference loop, the report, OpenSpec).

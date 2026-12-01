@@ -1,187 +1,188 @@
 # Agent roles and process
 
-## Начальный индекс (START HERE)
+## Starting index (START HERE)
 
-Этот файл — **обязательная точка входа** для любого агента в проекте, независимо
-от инструмента (Zed, Claude Code, Copilot, OpenCode, CI). Прочитайте его
-полностью перед первым действием, затем — в этом порядке:
+This file is the **mandatory entry point** for every agent in the project, whatever
+the tool (Zed, Claude Code, Copilot, OpenCode, CI). Read it in full before the first
+action, then, in this order:
 
-1. `.agents/skills/feedback-loop/SKILL.md` — обязательный процесс изменения.
-2. `.agents/agents/<role>.md` — чартер роли текущего шага.
-3. `openspec/config.yaml` — контекст и правила, которые OpenSpec инжектит в
-   каждый артефакт, `apply` и `archive`.
+1. `.agents/skills/feedback-loop/SKILL.md` — the mandatory change process.
+2. `.agents/agents/<role>.md` — the charter of the current step's role.
+3. `openspec/config.yaml` — the context and rules that OpenSpec injects into every
+   artifact, `apply`, and `archive`.
 
-Слой фреймворка **обязателен и накладывается поверх коробочного OpenSpec**.
-Механика коробочного OpenSpec (`openspec new change`, `openspec validate`,
-`openspec archive`, скиллы `/openspec-*`) — инструменты *внутри* шагов, а не
-отдельный или заменяющий процесс. Изменение нельзя вести, минуя `feedback-loop`;
-единственное исключение — явный `feedback/waiver.md` для `trivial` (см. ниже).
+The framework layer is **mandatory and sits on top of stock OpenSpec**. Stock
+OpenSpec mechanics (`openspec new change`, `openspec validate`, `openspec archive`,
+`/openspec-*` skills) are tools *inside* the steps, not a separate or replacement
+process. A change must not be run by bypassing `feedback-loop`; the only exception
+is an explicit `feedback/waiver.md` for `trivial` (see below).
 
-Если инструмент автоматически не читает `.agents/`, передайте агенту путь к
-этому файлу и к чартеру роли в контекст задачи.
+If a tool does not read `.agents/` automatically, pass the agent the path to this
+file and to the role charter as part of the task context.
 
-## Единый процесс
+## Single process
 
-`feedback-loop` — обязательный процесс по умолчанию: frame → plan → build →
-verify → learn. Артефакт каждого шага — вход для следующего; открытые пункты
-переносятся через общий реестр, пока не будут закрыты, заменены или приняты.
+`feedback-loop` is the mandatory default process: frame → plan → build → verify →
+learn. Each step's artifact is the next step's input; open items are carried
+through the shared register until they are closed, superseded, or accepted.
 
-| Шаг | OpenSpec-механика | Роль |
+| Step | OpenSpec mechanics | Role |
 | --- | --- | --- |
 | Intake | `openspec new change`, proposal, specs | `product-owner` |
 | Frame | proposal, specs | `product-owner` |
 | Plan | design, tasks | `developer` |
-| Build | реализация, коммиты | `developer` |
-| Verify | независимая проверка | `tester` |
-| Learn | archive, вход следующего цикла | `product-owner` |
+| Build | implementation, commits | `developer` |
+| Verify | independent verification | `tester` |
+| Learn | archive, input for the next cycle | `product-owner` |
 
-Артефакты: `openspec/changes/<change>/feedback/iter-NN/`, реестр —
-`feedback/ledger.md`. Перед шагом прочитайте чартер роли в `.agents/agents/`.
-Шаблоны артефактов и инструкции по запуску — в
+Artifacts: `openspec/changes/<change>/feedback/iter-NN/`; the register is
+`feedback/ledger.md`. Before a step, read the role charter in `.agents/agents/`.
+Artifact templates and how-to-run instructions live in
 `.agents/skills/feedback-loop/`.
 
 ### Intake
 
-До Frame изменение нужно завести: `openspec new change <name>` → `proposal.md`
-(владелец продукта) → дельты `specs/<capability>/spec.md` (владелец продукта) →
-`--gate frame`. Подробнее — секция «Intake» в
-`.agents/skills/feedback-loop/SKILL.md`. Черновик от `/openspec-propose`
-допустим и дорабатывается на Frame.
+Before Frame, the change has to be filed: `openspec new change <name>` →
+`proposal.md` (product owner) → the deltas `specs/<capability>/spec.md` (product
+owner) → `--gate frame`. For details, see the "Intake" section in
+`.agents/skills/feedback-loop/SKILL.md`. A draft from `/openspec-propose` is
+allowed and is refined at Frame.
 
-### Поэтапное владение
+### Step-based ownership
 
-Артефакты принадлежат шагам: `proposal.md` и `specs/` — собственность Frame
-(product-owner), `design.md` и `tasks.md` — собственность Plan (developer).
-Если коробочный скилл (например, `/openspec-propose`) сгенерировал артефакты
-нескольких шагов сразу, результат считается draft и дорабатывается на месте
-на соответствующем шаге: перегенерация не требуется и не запрещается. Гейт
-шага проверяет полноту только своего артефакта. Создание изменения —
-`openspec new change <name>` (команда создаёт только каталог с `.openspec.yaml`,
-остальные артефакты создаёт агент); архивация — `sh scripts/archive-change.sh
-<change>` (гейт archive → `openspec archive` → строгая проверка архива). Прямой
-`openspec archive` гейт обходит, поэтому в процессе не используется.
+Artifacts belong to steps: `proposal.md` and `specs/` are owned by Frame
+(product-owner), `design.md` and `tasks.md` by Plan (developer). If a stock skill
+(for example, `/openspec-propose`) generated artifacts for several steps at once,
+the result counts as draft and is refined in place at the corresponding step:
+regeneration is neither required nor forbidden. A step gate checks the
+completeness of its own artifact only. Creating a change is `openspec new change
+<name>` (the command creates only the directory with `.openspec.yaml`; the agent
+creates the other artifacts); archiving is `sh scripts/archive-change.sh
+<change>` (archive gate → `openspec archive` → strict archive check). A direct
+`openspec archive` bypasses the gate, so the process does not use it.
 
-## Делегирование по шагам (чистота контекста)
+## Per-step delegation (context cleanliness)
 
-Каждый шаг выполняйте в **отдельном контексте**: делегируйте его субагенту с
-ролью этого шага. Это снижает загрязнение контекста и делает проверку
-независимой.
+Run every step in a **separate context**: delegate it to a subagent with that
+step's role. This reduces context pollution and makes verification independent.
 
-| Шаг | Субагент-роль |
+| Step | Subagent role |
 | --- | --- |
 | Frame | `product-owner` |
 | Plan | `developer` |
 | Build | `developer` |
-| Verify | `tester` — **не тот же агент, что Plan/Build** |
-| Learn | `product-owner` при участии всех |
+| Verify | `tester` — **not the same agent as Plan/Build** |
+| Learn | `product-owner` with everyone participating |
 
-Контракт передачи субагенту (передавайте всё перечисленное явно):
+Handoff contract for a subagent (pass every item below explicitly):
 
-- изменение и итерация: `openspec/changes/<change>/`, `iter-NN`;
-- шаг и путь его артефакта (`feedback/iter-NN/<file>`);
-- что прочитать: `proposal.md`, `specs/`, `design.md`, предыдущий артефакт,
-  `ledger.md` — с путями, а не «по памяти»;
-- открытые ID из `ledger.md`, которые шаг обязан учесть в «Учтённые входы»;
-- гейт шага: `python3 scripts/verify-feedback.py --change <change> --gate <step>`;
-- кому и что передать дальше (короткое резюме: что учесть, что открыто, что
-  блокирует).
+- change and iteration: `openspec/changes/<change>/`, `iter-NN`;
+- the step and the path of its artifact (`feedback/iter-NN/<file>`);
+- what to read: `proposal.md`, `specs/`, `design.md`, the previous artifact,
+  `ledger.md` — with paths, not "from memory";
+- open IDs from `ledger.md` that the step must account for under "Inputs Consumed";
+- the step gate: `python3 scripts/verify-feedback.py --change <change> --gate <step>`;
+- what to hand off next and to whom (a short summary: what to account for, what is
+  open, what blocks).
 
-Verify-субагент получает Build только как артефакт и доказательства, но не
-историю рассуждений автора Build. Строковое сравнение `author`/`verifier` —
-лишь нижняя граница; реальная независимость — отдельный контекст.
+The Verify subagent receives Build only as an artifact and evidence, never the
+Build author's reasoning history. A string comparison of `author`/`verifier` is
+only a lower bound; real independence is a separate context.
 
-## Гейты
+## Gates
 
-Единая таблица. Гейт не пройден — шаг не завершён, следующий не начинается.
+One table. A gate that is not passed means the step is not complete and the next
+one does not start.
 
-| Гейт | Команда | Условие |
+| Gate | Command | Condition |
 | --- | --- | --- |
-| Frame | `--change <c> --gate frame` | `00-frame.md` complete; есть проблема, метрики, scope, критерии |
-| Plan | `--change <c> --gate plan` | + `10-plan.md` complete; задачи с DoD, решения, риски |
-| Build | `--change <c> --gate build` | + `20-build.md` complete; доказательства и коммиты по задачам |
-| Verify | `--change <c> --gate verify` | + `30-verify.md` complete; независимость, трассировка `AC-*`, verify не старше frame/plan/build, объявленные стадии |
-| Learn | `--change <c> --gate learn` | + `40-learn.md` complete; метрики сверены, есть вход цикла |
-| Apply | `--change <c> --gate apply` | frame complete, ledger, содержательный `proposal.md` и `specs/` **или** `skip_specs: true` |
-| Archive | `--change <c> --gate archive` | ровно `--final`: все шаги complete, открытые пункты перенесены, `tasks.md` закрыт |
+| Frame | `--change <c> --gate frame` | `00-frame.md` complete; problem, metrics, scope, and criteria present |
+| Plan | `--change <c> --gate plan` | + `10-plan.md` complete; tasks with DoD, decisions, risks |
+| Build | `--change <c> --gate build` | + `20-build.md` complete; evidence and per-task commits |
+| Verify | `--change <c> --gate verify` | + `30-verify.md` complete; independence, `AC-*` traceability, verify not older than frame/plan/build, declared stages |
+| Learn | `--change <c> --gate learn` | + `40-learn.md` complete; metrics reconciled, next-cycle input present |
+| Apply | `--change <c> --gate apply` | frame complete, ledger, substantive `proposal.md` and `specs/` **or** `skip_specs: true` |
+| Archive | `--change <c> --gate archive` | exactly `--final`: all steps complete, open items carried over, `tasks.md` closed |
 
-Все гейты — часть `scripts/verify-feedback.py`. `--gate archive` не может быть
-мягче `--final`. Перед архивом также обязателен `--final`.
+All gates are part of `scripts/verify-feedback.py`. `--gate archive` cannot be
+weaker than `--final`. `--final` is also mandatory before archiving.
 
-### Свежесть и стадии
+### Freshness and stages
 
-- `updated` (ISO 8601) в frontmatter каждого артефакта шага. Если frame, plan
-  или build обновлён позже завершённого verify — гейт verify/archive падает.
-  Поле необязательно: без него валидатор предупреждает, но не блокирует.
-- `x-verify-stages` в `.openspec.yaml` изменения включает многостадийный verify
-  (`spec`, `code`, `security`, `qa`). Тогда в `30-verify.md` нужна секция
-  «Стадии проверки» с вердиктами `pass`/`skip`/`fail`; `fail` — блокер, `skip`
-  требует обоснования. Без объявления секция необязательна. Канонический ключ
-  с префиксом `x-`, потому что голый `verify_stages` даёт предупреждение
-  коробочного `openspec validate` (алиас поддерживается).
+- `updated` (ISO 8601) in the frontmatter of every step artifact. If frame, plan,
+  or build is updated after a completed verify, the verify/archive gate fails. The
+  field is optional: without it the validator warns but does not block.
+- `x-verify-stages` in the change's `.openspec.yaml` enables multi-stage verify
+  (`spec`, `code`, `security`, `qa`). Then `30-verify.md` needs a "Verification
+  stages" section with `pass`/`skip`/`fail` verdicts; `fail` is a blocker, `skip`
+  requires justification. Without the declaration the section is optional. The
+  canonical key carries the `x-` prefix because bare `verify_stages` triggers a
+  stock `openspec validate` warning (the alias is supported).
 
-## Trivial и `skip_specs`
+## Trivial and `skip_specs`
 
-Исключение — `trivial`: документация, опечатки, форматирование без изменения
-поведения. Для него создайте `feedback/waiver.md` с причиной, владельцем, датой
-и решением `D-###`, а в `.openspec.yaml` изменения укажите `skip_specs: true`
-(иначе коробочный `openspec validate` потребует дельту спек). Waiver нельзя
-совмещать с шагами полного цикла и с изменёнными `specs/`. Решение о waiver
-фиксируется в `ledger.md`.
+The exception is `trivial`: documentation, typos, formatting without a behavior
+change. For it, create `feedback/waiver.md` with the reason, owner, date, and a
+`D-###` decision, and set `skip_specs: true` in the change's `.openspec.yaml`
+(otherwise stock `openspec validate` demands a spec delta). A waiver cannot be
+combined with full-cycle steps or with changed `specs/`. The waiver decision is
+recorded in `ledger.md`.
 
-## Роли
+## Roles
 
-- продуктовая задача, discovery, scope, приоритеты, критерии приёмки —
+- product task, discovery, scope, priorities, acceptance criteria —
   `.agents/agents/product-owner.md`;
-- архитектура, реализация, тесты, CI, эксплуатация —
+- architecture, implementation, tests, CI, operations —
   `.agents/agents/developer.md`;
-- стратегия тестирования, независимая проверка, регрессия, приёмка —
+- test strategy, independent verification, regression, acceptance —
   `.agents/agents/tester.md`.
 
-Если задача затрагивает несколько ролей, работайте последовательно и передавайте
-результат через артефакты. Не смешивайте discovery, реализацию и независимую
-проверку в одном проходе.
+If a task spans several roles, work sequentially and hand the result over through
+artifacts. Do not mix discovery, implementation, and independent verification in a
+single pass.
 
-Роли не заменяют `openspec/config.yaml` и не дают дополнительных прав доступа.
+Roles do not replace `openspec/config.yaml` and grant no additional access rights.
 
-## Релиз
+## Release
 
-`main` — ветка поставки: только код фреймворка, один squash-коммит на релиз,
-истории разработки там нет. Релиз идёт **только** через скрипт:
+`main` is the delivery branch: framework code only, one squash commit per release,
+no development history there. A release goes **only** through the script:
 
 ```sh
-sh scripts/release-main.sh --dry-run   # план: версия, родитель, число файлов, тег
-sh scripts/release-main.sh             # публикация: один коммит, тег, ожидание CI
-sh scripts/release-main.sh --via-pr    # то же, но через PR и squash-merge
+sh scripts/release-main.sh --dry-run   # plan: version, parent, file count, tag
+sh scripts/release-main.sh             # publish: one commit, tag, wait for CI
+sh scripts/release-main.sh --via-pr    # same, but via a PR and squash merge
 ```
 
-Скрипт сам проверяет предпосылки (чистое дерево, `VERSION` = верхняя секция
-`CHANGELOG`, свободный тег локально и на сервере), прогоняет `make check` на том
-дереве, которое публикует, и отправляет `--force-with-lease`: `main` — снимок,
-каждый релиз заменяет его единственный коммит. Прямой пуш в `main` ловит
-CI-джоба `main-history`: merge-коммит в истории `main` — ошибка.
+The script checks the prerequisites itself (clean tree, `VERSION` = top `CHANGELOG`
+section, tag free locally and on the server), runs `make check` on the tree it
+publishes, and pushes with `--force-with-lease`: `main` is a snapshot, each release
+replaces its single commit. A direct push to `main` is caught by the `main-history`
+CI job: a merge commit in `main`'s history is an error.
 
-Версия меняется вручную (`VERSION` + секция в `CHANGELOG.md`) **до** запуска
-скрипта: скрипт не придумывает номер версии.
+The version is changed manually (`VERSION` + a section in `CHANGELOG.md`) **before**
+running the script: the script does not invent a version number.
 
-## Коммиты
+## Commits
 
-- Один коммит — одна законченная функция или её часть.
-- Две независимые функции — отдельные коммиты.
-- Код, тесты и документация одной функции — вместе.
-- Рефакторинг, не требуемый функцией, — отдельный коммит.
-- Подробные правила: `CONTRIBUTING.md`.
-- Локальный `pre-commit` (`.githooks/pre-commit`) запускает
-  `verify-feedback.py --all`; обход процесса коммитом не проходит.
+- One commit — one finished feature or a part of it.
+- Two independent features — separate commits.
+- Code, tests, and documentation for one feature — together.
+- Refactoring not required by the feature — a separate commit.
+- Detailed rules: `CONTRIBUTING.md`.
+- The local `pre-commit` hook (`.githooks/pre-commit`) runs
+  `verify-feedback.py --all`; a commit cannot bypass the process.
 
-## Проверки
+## Checks
 
-- `make check` — все проверки одной командой (тесты, эталонный цикл, отчёт,
-  OpenSpec, smoke гейтов пресного изменения).- `python3 scripts/verify-feedback.py --change <change> --final` — перед архивом.
-- `python3 scripts/verify-feedback.py --change <change> --gate <step>` — гейт шага.
-- `python3 scripts/verify-feedback.py --all` — в CI и в `pre-commit`; изменение
-  без `feedback/` при закрытых задачах — ошибка.
-- `python3 scripts/feedback-report.py --all --include-archive` — метрики цикла
-  (полнота, трассировка, waiver, время до verify).
-- `python3 -m unittest discover -s scripts/tests -v` — тесты валидатора, отчёта и
-  инициализатора.
-- `openspec validate --all` — обязательна.
+- `make check` — all checks in one command (tests, reference cycle, report,
+  OpenSpec, smoke gates of a fresh change).
+- `python3 scripts/verify-feedback.py --change <change> --final` — before archiving.
+- `python3 scripts/verify-feedback.py --change <change> --gate <step>` — a step gate.
+- `python3 scripts/verify-feedback.py --all` — in CI and in `pre-commit`; a change
+  without `feedback/` while tasks are closed is an error.
+- `python3 scripts/feedback-report.py --all --include-archive` — cycle metrics
+  (completeness, traceability, waiver, time to verify).
+- `python3 -m unittest discover -s scripts/tests -v` — tests for the validator, the
+  report, and the initializer.
+- `openspec validate --all` — mandatory.

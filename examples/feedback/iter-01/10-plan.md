@@ -16,54 +16,54 @@ next: 20-build.md
 
 # Plan: add-password-reset
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
-| T-001 | Критерии сброса | Перенесены в план проверки |
-| D-001 | TTL 15 минут | Реализуется в T-002 |
-| R-001 | Перебор токенов | Добавлен rate limit в T-003 |
+| T-001 | Reset criteria | Carried into the test plan |
+| D-001 | TTL 15 minutes | Implemented in T-002 |
+| R-001 | Token brute force | Rate limit added in T-003 |
 
-## Подход
+## Approach
 
-Добавляем таблицу reset-токенов, сервис выдачи и endpoint сброса. Токен
-хранится в виде хеша, одноразовый, TTL 15 минут.
+We add a reset-token table, an issuance service, and a reset endpoint. The token
+is stored as a hash, is one-time, and has a TTL of 15 minutes.
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Зависит от | Критерий готовности | Проверка |
+| ID | Task | Owner | Status | Depends on | Definition of done | Verification |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-002 | Реализовать выдачу reset-токена | Developer | open | T-001 | Токен одноразовый, TTL 15 минут | `pytest tests/auth/test_reset.py` |
-| T-003 | Добавить endpoint сброса | Developer | open | T-002 | 204 при успехе, 410 при истёкшем токене | `pytest tests/api/test_reset.py` |
+| T-002 | Implement reset token issuance | Developer | open | T-001 | Token is one-time, TTL 15 minutes | `pytest tests/auth/test_reset.py` |
+| T-003 | Add the reset endpoint | Developer | open | T-002 | 204 on success, 410 on an expired token | `pytest tests/api/test_reset.py` |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Последствия | Статус |
+| ID | Decision | Rationale | Alternatives | Consequences | Status |
 | --- | --- | --- | --- | --- | --- |
-| D-002 | Токен одноразовый | Исключает повторное использование | Многоразовый токен | Нужна пометка used_at | accepted |
+| D-002 | The token is one-time | Prevents reuse | Reusable token | A used_at marker is needed | accepted |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| R-002 | Утечка токена в логи | Низкая | Высокое | Запрет логирования тела запроса | Developer | mitigated |
+| R-002 | Token leakage into logs | Low | High | Do not log the request body | Developer | mitigated |
 
-## План проверки
+## Test Plan
 
-- Автотесты: выдача, успешный сброс, истёкший токен, повторное использование.
-- Ручная проверка: письмо и ссылка в тестовом окружении.
-- Регрессия: вход и смена пароля из профиля.
+- Automated tests: issuance, successful reset, expired token, reuse.
+- Manual check: the email and link in the test environment.
+- Regression: login and password change from the profile.
 
-## Передача в Build
+## Handoff to Build
 
-- Порядок выполнения задач: T-002, затем T-003.
-- Что нельзя менять без нового решения: TTL и одноразовость.
-- Блокеры: нет.
+- Task execution order: T-002, then T-003.
+- What must not change without a new decision: TTL and one-time use.
+- Blockers: none.
 
-## Гейт шага
+## Step Gate
 
-- [x] Каждая задача имеет DoD и проверку.
-- [x] Каждое решение имеет обоснование и альтернативы.
-- [x] Каждый риск имеет вероятность, влияние, смягчение и владельца.
-- [x] План проверки покрывает критерии приёмки.
-- [x] `ledger.md` обновлён, открытые пункты frame адресованы.
+- [x] Every task has a definition of done and a verification.
+- [x] Every decision has a rationale and alternatives.
+- [x] Every risk has likelihood, impact, mitigation, and an owner.
+- [x] The test plan covers the acceptance criteria.
+- [x] `ledger.md` is updated and the frame open items are addressed.

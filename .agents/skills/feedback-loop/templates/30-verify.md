@@ -1,15 +1,15 @@
 ---
 step: verify
-# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
+# iteration: iteration number (1, 2, ...; leading zeros allowed)
 iteration: <NN>
 change: <change>
 role: tester
 verifier: <name>
 independent: true
 status: draft
-# updated: ISO 8601 UTC; обновите при каждой правке артефакта (пример: 2026-11-29T14:00Z)
+# updated: ISO 8601 UTC; update it on every artifact edit (example: 2026-11-29T14:00Z)
 updated:
-# consumes: пути относительно корня изменения (openspec/changes/<change>/)
+# consumes: paths relative to the change root (openspec/changes/<change>/)
 consumes:
   - feedback/iter-<NN>/20-build.md
   - feedback/iter-<NN>/00-frame.md
@@ -21,93 +21,94 @@ next: 40-learn.md
 
 # Verify: <change>
 
-> Перед началом прочитайте `.agents/agents/tester.md`.
+> Read `.agents/agents/tester.md` before you start.
 
-## Независимость проверки
+## Verify Independence
 
-- [ ] Верификатор не участвовал в Build этого изменения.
-- Верификатор:
-- Автор Build:
-- Как обеспечена независимость: отдельная сессия / агент / человек.
+- [ ] The verifier did not participate in this Build of the change.
+- Verifier:
+- Build author:
+- How is independence ensured: separate session / agent / human.
 
-## Стадии проверки
+## Verification stages
 
-Секция обязательна, если в `.openspec.yaml` изменения объявлен
-`x-verify-stages` (алиас `verify_stages`). Допустимые стадии: `spec`, `code`,
-`security`, `qa`; вердикты: `pass`, `skip` (только с обоснованием), `fail`
-(блокер). Если стадии не объявлены, строки секции всё равно проверяются.
+This section is mandatory when the change's `.openspec.yaml` declares
+`x-verify-stages` (alias `verify_stages`). Allowed stages: `spec`, `code`,
+`security`, `qa`; verdicts: `pass`, `skip` (only with a reason), `fail`
+(blocker). If no stages are declared, the rows of the section are still checked.
 
-| Стадия | Роль | Вердикт | Доказательство |
+| Stage | Role | Verdict | Evidence |
 | --- | --- | --- | --- |
-| — | Нет | — | — |
+| — | None | — | — |
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
 | T-002 |  |  |
 | D-003 |  |  |
 | R-003 |  |  |
 
-## Трассировка критериев
+## Criteria Traceability
 
-«Сценарий спеки» — заголовок `Scenario:` из `openspec/specs/` (например,
-`Request reset creates a one-time token`). В колонке «Критерий приёмки» укажите
-стабильный ID `AC-1` из frame (текст тоже принимается для старых циклов). Если в
-изменении есть `specs/`, валидатор сверяет сценарий с реальными сценариями.
+"Spec scenario" is the `Scenario:` heading from `openspec/specs/` (for example,
+`Request reset creates a one-time token`). In the "Acceptance Criterion" column
+give the stable `AC-1` ID from the frame (text is also accepted for older
+cycles). If the change has `specs/`, the validator checks the scenario against
+the real scenarios.
 
-| Критерий приёмки | Сценарий спеки | Проверка | Результат | Доказательство |
+| Acceptance Criterion | Spec scenario | Verification | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | AC-1 |  |  |  |  |
 
-## Проверенные риски
+## Verified risks
 
-| Риск из ledger | Как проверен | Результат |
+| Risk from ledger | How verified | Result |
 | --- | --- | --- |
 | R-001 |  |  |
 
-## Задачи
+## Tasks
 
-Сюда попадают дефекты и недостающие проверки.
+Defects and missing checks go here.
 
-| ID | Задача | Приоритет | Владелец | Статус | Воспроизведение |
+| ID | Task | Priority | Owner | Status | Reproduction |
 | --- | --- | --- | --- | --- | --- |
 | T-010 |  |  |  | open |  |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Статус |
+| ID | Decision | Rationale | Alternatives | Status |
 | --- | --- | --- | --- | --- |
 | D-010 | release / no-release |  |  | proposed |
 
-## Риски
+## Risks
 
-Остаточные риски после проверки.
+Residual risks after verification.
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-010 |  |  |  |  |  | open |
 
-## Доказательства
+## Evidence
 
-- Автотесты: команда, результат, ссылка.
-- Ручные и исследовательские проверки.
-- Производительность, безопасность, доступность.
-- Логи, метрики, трассировки.
+- Automated tests: command, result, link.
+- Manual and exploratory checks.
+- Performance, security, accessibility.
+- Logs, metrics, traces.
 
-## Передача в Learn
+## Handoff to Learn
 
-- Достигнуты ли критерии приёмки:
-- Что осталось непокрытым и почему:
-- Рекомендация по релизу:
-- Главные риски:
+- Are the acceptance criteria met:
+- What stayed uncovered and why:
+- Release recommendation:
+- Main risks:
 
-## Гейт шага
+## Step Gate
 
-- [ ] Каждый критерий приёмки прослеживается до проверки.
-- [ ] Критичные и блокирующие дефекты закрыты.
-- [ ] Остаточные риски перечислены с владельцами.
-- [ ] Рекомендация release / no-release зафиксирована решением.
-- [ ] Проверка независима от автора Build.
-- [ ] Если объявлен `x-verify-stages`, все стадии имеют вердикт; `skip` обоснован, `fail` отсутствует.
-- [ ] `ledger.md` обновлён.
+- [ ] Every acceptance criterion is traced to a verification.
+- [ ] Critical and blocking defects are closed.
+- [ ] Residual risks are listed with owners.
+- [ ] The release / no-release recommendation is recorded as a decision.
+- [ ] The verification is independent of the Build author.
+- [ ] If `x-verify-stages` is declared, every stage has a verdict; `skip` is justified, `fail` is absent.
+- [ ] `ledger.md` is updated.

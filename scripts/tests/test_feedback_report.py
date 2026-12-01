@@ -57,7 +57,7 @@ class FeedbackReportTests(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         text = text.replace(
             "verifier: Independent Tester", "verifier: Developer"
-        ).replace("- Как обеспечена независимость: отдельная сессия.\n", "")
+        ).replace("- How is independence ensured: separate session.\n", "")
         path.write_text(text, encoding="utf-8")
         data = feedback_report.analyze(self.feedback)
         self.assertEqual(data["self_verifications"], 1)
@@ -74,7 +74,7 @@ class FeedbackReportTests(unittest.TestCase):
             "owner: Product Owner\n"
             "date: 2026-11-25\n"
             "decision: D-001\n"
-            "reason: Исправлена опечатка в README без изменения поведения\n"
+            "reason: Fixed a typo in README without changing behavior\n"
             "---\n",
             encoding="utf-8",
         )

@@ -18,59 +18,59 @@ next: iter-02/00-frame.md
 
 # Learn: add-password-reset
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
-| T-004 | Проверка сценариев | Все критерии подтверждены |
-| D-003 | Release | Выпуск состоялся |
-| R-003 | Старые сессии | Перенесён как принятый риск |
+| T-004 | Scenario verification | All criteria confirmed |
+| D-003 | Release | The release happened |
+| R-003 | Old sessions | Carried over as an accepted risk |
 
-## Результат против метрик
+## Result vs metrics
 
-| Метрика | Целевое | Фактическое | Вывод |
+| Metric | Target | Actual | Conclusion |
 | --- | --- | --- | --- |
-| Доля успешных сбросов | 90% | 93% | Цель достигнута |
-| Обращения в поддержку | 5% | 6% | Близко к цели |
+| Share of successful resets | 90% | 93% | Target reached |
+| Support requests | 5% | 6% | Close to target |
 
-## Что сработало
+## What worked
 
-- Одноразовый токен с TTL 15 минут.
-- Автотесты на истечение и повторное использование.
+- A one-time token with a TTL of 15 minutes.
+- Automated tests for expiry and reuse.
 
-## Что не сработало
+## What did not work
 
-- Метрика неуспешных сбросов не была заведена заранее.
+- The failed-reset metric was not set up in advance.
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Критерий готовности |
+| ID | Task | Owner | Status | Definition of done |
 | --- | --- | --- | --- | --- |
-| T-005 | Добавить метрику неуспешных сбросов | Developer | open | Метрика в дашборде |
+| T-005 | Add a failed-reset metric | Developer | open | Metric on the dashboard |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Статус |
+| ID | Decision | Rationale | Alternatives | Status |
 | --- | --- | --- | --- | --- |
-| D-004 | Сохранить TTL 15 минут | Метрика не показала проблем | Уменьшить до 5 минут | accepted |
+| D-004 | Keep the TTL at 15 minutes | The metric showed no problems | Reduce to 5 minutes | accepted |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| R-003 | Старые сессии остаются активными | Средняя | Среднее | Принять или инвалидировать в следующем цикле | Product Owner | accepted |
+| R-003 | Old sessions stay active | Medium | Medium | Accept or invalidate in the next cycle | Product Owner | accepted |
 
-## Вход для следующего цикла
+## Input for Next Cycle
 
-- Новые гипотезы: инвалидация старых сессий повысит безопасность.
-- Что проверить в первую очередь: влияние на удержание.
-- Какие артефакты OpenSpec обновить: specs/auth, backlog.
-- Что заархивировать: add-password-reset после T-005.
+- New hypotheses: invalidating old sessions will improve security.
+- What to verify first: the effect on retention.
+- Which OpenSpec artifacts to update: specs/auth, backlog.
+- What to archive: add-password-reset after T-005.
 
-## Гейт шага
+## Step Gate
 
-- [x] Фактический результат сверен с метриками frame.
-- [x] Решения сохранить/отменить зафиксированы.
-- [x] Открытые задачи и риски имеют владельцев.
-- [x] Сформирован вход для следующего frame.
-- [x] `ledger.md` и артефакты OpenSpec обновлены.
+- [x] The actual result is checked against the frame metrics.
+- [x] The keep/revert decisions are recorded.
+- [x] Open tasks and risks have owners.
+- [x] An input for the next frame is formed.
+- [x] `ledger.md` and the OpenSpec artifacts are updated.

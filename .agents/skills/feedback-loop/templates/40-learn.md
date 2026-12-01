@@ -1,14 +1,14 @@
 ---
 step: learn
-# iteration: номер итерации (1, 2, …; ведущие нули допускаются)
+# iteration: iteration number (1, 2, ...; leading zeros allowed)
 iteration: <NN>
 change: <change>
 role: product-owner
 facilitator: <name>
 status: draft
-# updated: ISO 8601 UTC; обновите при каждой правке артефакта (пример: 2026-11-29T14:00Z)
+# updated: ISO 8601 UTC; update it on every artifact edit (example: 2026-11-29T14:00Z)
 updated:
-# consumes: пути относительно корня изменения (openspec/changes/<change>/)
+# consumes: paths relative to the change root (openspec/changes/<change>/)
 consumes:
   - feedback/iter-<NN>/00-frame.md
   - feedback/iter-<NN>/10-plan.md
@@ -21,63 +21,63 @@ next: iter-<NN+1>/00-frame.md
 
 # Learn: <change>
 
-> Перед началом прочитайте `.agents/agents/product-owner.md`.
+> Read `.agents/agents/product-owner.md` before you start.
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
 | T-010 |  |  |
 | D-010 |  |  |
 | R-010 |  |  |
 
-## Результат против метрик
+## Result vs metrics
 
-| Метрика | Целевое | Фактическое | Вывод |
+| Metric | Target | Actual | Conclusion |
 | --- | --- | --- | --- |
 |  |  |  |  |
 
-## Что сработало
+## What worked
 
 - 
 
-## Что не сработало
+## What did not work
 
 - 
 
-## Задачи
+## Tasks
 
-Follow-up задачи следующего цикла или текущего backlog.
+Follow-up tasks for the next cycle or the current backlog.
 
-| ID | Задача | Владелец | Статус | Критерий готовности |
+| ID | Task | Owner | Status | Definition of done |
 | --- | --- | --- | --- | --- |
 | T-020 |  |  | open |  |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Статус |
+| ID | Decision | Rationale | Alternatives | Status |
 | --- | --- | --- | --- | --- |
-| D-020 | сохранить / отменить / изменить |  |  | accepted |
+| D-020 | keep / revert / change |  |  | accepted |
 
-## Риски
+## Risks
 
-Системные и перенесённые риски.
+Systemic and carried-over risks.
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-020 |  |  |  |  |  | open |
 
-## Вход для следующего цикла
+## Input for Next Cycle
 
-- Новые гипотезы:
-- Что проверить в первую очередь:
-- Какие артефакты OpenSpec обновить: proposal / specs / backlog.
-- Что заархивировать или закрыть.
+- New hypotheses:
+- What to verify first:
+- Which OpenSpec artifacts to update: proposal / specs / backlog.
+- What to archive or close.
 
-## Гейт шага
+## Step Gate
 
-- [ ] Фактический результат сверен с метриками frame.
-- [ ] Решения сохранить/отменить зафиксированы.
-- [ ] Открытые задачи и риски имеют владельцев.
-- [ ] Сформирован вход для следующего frame.
-- [ ] `ledger.md` и артефакты OpenSpec обновлены.
+- [ ] The actual result is checked against the frame metrics.
+- [ ] The keep/revert decisions are recorded.
+- [ ] Open tasks and risks have owners.
+- [ ] An input for the next frame is formed.
+- [ ] `ledger.md` and the OpenSpec artifacts are updated.

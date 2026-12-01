@@ -18,86 +18,86 @@ next: 40-learn.md
 
 # Verify: add-password-reset
 
-## Независимость проверки
+## Verify Independence
 
-- [x] Верификатор не участвовал в Build этого изменения.
-- Верификатор: Independent Tester
-- Автор Build: Developer
-- Как обеспечена независимость: отдельная сессия.
+- [x] The verifier did not participate in this Build of the change.
+- Verifier: Independent Tester
+- Build author: Developer
+- How is independence ensured: separate session.
 
-## Стадии проверки
+## Verification stages
 
-Секция демонстрирует объявленные стадии (`x-verify-stages`: spec, code,
-security, qa) и допустимые вердикты.
+This section demonstrates the declared stages (`x-verify-stages`: spec, code,
+security, qa) and the allowed verdicts.
 
-| Стадия | Роль | Вердикт | Доказательство |
+| Stage | Role | Verdict | Evidence |
 | --- | --- | --- | --- |
-| spec | tester | pass | трассировка AC-1…AC-3 сходится со сценариями specs/ |
+| spec | tester | pass | AC-1…AC-3 traceability matches the specs/ scenarios |
 | code | tester | pass | `pytest tests/auth tests/api`: 12 passed |
-| security | tester | pass | токен одноразовый, в логах не найден |
-| qa | tester | pass | ручной сценарий reset: письмо → ссылка → новый пароль |
+| security | tester | pass | the token is one-time and not found in the logs |
+| qa | tester | pass | manual reset scenario: email → link → new password |
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
-| T-002 | Выдача reset-токена | Проверена одноразовость |
-| D-002 | Одноразовый токен | Проверен повторный запрос |
-| R-002 | Утечка токена в логи | Проверены логи запроса |
+| T-002 | Reset token issuance | One-time use verified |
+| D-002 | One-time token | A repeated request was verified |
+| R-002 | Token leakage into logs | The request logs were checked |
 
-## Трассировка критериев
+## Criteria Traceability
 
-«Сценарий спеки» — заголовок `Scenario:` из `openspec/specs/`. «Критерий приёмки»
-может содержать стабильный ID (`AC-1`) или текст критерия.
+"Spec scenario" is the `Scenario:` heading from `openspec/specs/`. "Acceptance
+Criterion" may contain the stable ID (`AC-1`) or the criterion text.
 
-| Критерий приёмки | Сценарий спеки | Проверка | Результат | Доказательство |
+| Acceptance Criterion | Spec scenario | Verification | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| AC-1 | Request reset creates a one-time token | `test_request_reset_creates_token` | pass | `pytest` лог |
-| AC-2 | Valid reset link changes the password | `test_reset_password_success` | pass | `pytest` лог |
-| AC-3 | Expired or used token returns 410 | `test_reset_expired_and_used` | pass | `pytest` лог |
+| AC-1 | Request reset creates a one-time token | `test_request_reset_creates_token` | pass | `pytest` log |
+| AC-2 | Valid reset link changes the password | `test_reset_password_success` | pass | `pytest` log |
+| AC-3 | Expired or used token returns 410 | `test_reset_expired_and_used` | pass | `pytest` log |
 
-## Проверенные риски
+## Verified risks
 
-| Риск из ledger | Как проверен | Результат |
+| Risk from ledger | How verified | Result |
 | --- | --- | --- |
-| R-002 | Проверка логов после запроса | Токен не найден |
+| R-002 | Checked the logs after the request | Token not found |
 
-## Задачи
+## Tasks
 
-| ID | Задача | Приоритет | Владелец | Статус | Воспроизведение |
+| ID | Task | Priority | Owner | Status | Reproduction |
 | --- | --- | --- | --- | --- | --- |
-| T-004 | Проверить сценарии сброса | P1 | Tester | done | `pytest tests/auth tests/api` |
+| T-004 | Verify the reset scenarios | P1 | Tester | done | `pytest tests/auth tests/api` |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Статус |
+| ID | Decision | Rationale | Alternatives | Status |
 | --- | --- | --- | --- | --- |
-| D-003 | release | Все критерии подтверждены | Выпуск с остаточным риском | accepted |
+| D-003 | release | All criteria confirmed | Release with a residual risk | accepted |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| R-003 | Старые сессии остаются активными | Средняя | Среднее | Принято как остаточный риск | Product Owner | accepted |
+| R-003 | Old sessions stay active | Medium | Medium | Accepted as a residual risk | Product Owner | accepted |
 
-## Доказательства
+## Evidence
 
-- Автотесты: `pytest tests/auth tests/api` — 11 passed.
-- Ручная проверка: письмо и ссылка в тестовом окружении.
-- Логи: тело запроса не содержит токен.
+- Automated tests: `pytest tests/auth tests/api` — 11 passed.
+- Manual check: the email and link in the test environment.
+- Logs: the request body does not contain the token.
 
-## Передача в Learn
+## Handoff to Learn
 
-- Достигнуты ли критерии приёмки: да, все три.
-- Что осталось непокрытым и почему: инвалидация старых сессий вне scope.
-- Рекомендация по релизу: release.
-- Главные риски: R-003 принят.
+- Are the acceptance criteria met: yes, all three.
+- What stayed uncovered and why: invalidation of old sessions is out of scope.
+- Release recommendation: release.
+- Main risks: R-003 accepted.
 
-## Гейт шага
+## Step Gate
 
-- [x] Каждый критерий приёмки прослеживается до проверки.
-- [x] Критичные и блокирующие дефекты закрыты.
-- [x] Остаточные риски перечислены с владельцами.
-- [x] Рекомендация release / no-release зафиксирована решением.
-- [x] Проверка независима от автора Build.
-- [x] `ledger.md` обновлён.
+- [x] Every acceptance criterion is traced to a verification.
+- [x] Critical and blocking defects are closed.
+- [x] Residual risks are listed with owners.
+- [x] The release / no-release recommendation is recorded as a decision.
+- [x] The verification is independent of the Build author.
+- [x] `ledger.md` is updated.

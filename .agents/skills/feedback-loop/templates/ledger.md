@@ -1,33 +1,33 @@
 # Feedback ledger: <change>
 
-Единый реестр цикла, сквозной для итераций. Обновляется каждым шагом. Строки
-не удаляются: меняется только статус. ID сквозные в пределах изменения.
+The single cycle register, spanning iterations. Updated by every step. Rows are
+not deleted: only the status changes. IDs span the whole change.
 
-Если в секции намеренно нет пунктов, оставьте одну явную строку «нет» с
-заглушкой в описательной колонке (например, `Задача` = `Нет`); служебные
-колонки (`Iteration`, `Статус`) на распознавание такой строки не влияют.
+If a section intentionally has no items, leave a single explicit "none" row with
+a placeholder in the descriptive column (for example, `Task` = `None`); the
+service columns (`Iteration`, `Status`) do not affect recognizing such a row.
 
-## Задачи
+## Tasks
 
-| ID | Iteration | Задача | Владелец | Статус | Шаг | Критерий готовности | Доказательство | Commit |
+| ID | Iteration | Task | Owner | Status | Step | Definition of done | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | T-001 | 1 |  |  | open |  |  |  |  |
 
-## Решения
+## Decisions
 
-| ID | Iteration | Решение | Обоснование | Альтернативы | Статус | Шаг | Дата | Commit/ADR |
+| ID | Iteration | Decision | Rationale | Alternatives | Status | Step | Date | Commit/ADR |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D-001 | 1 |  |  |  | proposed |  |  |  |
 
-## Риски
+## Risks
 
-| ID | Iteration | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус | Шаг |
+| ID | Iteration | Risk | Likelihood | Impact | Mitigation | Owner | Status | Step |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-001 | 1 |  |  |  |  |  | open |  |
 
-## Журнал шагов
+## Step log
 
-| Iteration | Шаг | Артефакт | Роль | Статус | Дата | Комментарий |
+| Iteration | Step | Artifact | Role | Status | Date | Comment |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | frame | `iter-<NN>/00-frame.md` | product-owner | draft |  |  |
 | 1 | plan | `iter-<NN>/10-plan.md` | developer | pending |  |  |

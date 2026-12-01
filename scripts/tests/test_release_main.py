@@ -42,7 +42,7 @@ class ReleaseMainTests(unittest.TestCase):
         shutil.copy(SCRIPT, self.repo / "scripts" / "release-main.sh")
         (self.repo / "VERSION").write_text("1.2.3\n", encoding="utf-8")
         (self.repo / "CHANGELOG.md").write_text(
-            "# Changelog\n\n## [1.2.3] - 2026-01-01\n\n### Added\n\n- вещь\n",
+            "# Changelog\n\n## [1.2.3] - 2026-01-01\n\n### Added\n\n- item\n",
             encoding="utf-8",
         )
         (self.repo / "Makefile").write_text(
@@ -100,8 +100,8 @@ class ReleaseMainTests(unittest.TestCase):
         # The published commit is printed; inspect its tree.
         commit = ""
         for line in result.stdout.splitlines():
-            if "было бы: commit" in line:
-                commit = line.split("было бы: commit ")[1].split(" ")[0]
+            if "would be: commit" in line:
+                commit = line.split("would be: commit ")[1].split(" ")[0]
         self.assertTrue(commit, result.stdout)
         paths = git("ls-tree", "-r", "--name-only", commit, cwd=self.repo).stdout.split()
         self.assertIn("openspec/specs/.gitkeep", paths)
@@ -112,7 +112,7 @@ class ReleaseMainTests(unittest.TestCase):
         (self.repo / "untracked.txt").write_text("x", encoding="utf-8")
         result = self.run_script("--dry-run")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("грязное", result.stderr)
+        self.assertIn("dirty", result.stderr)
 
     def test_version_and_changelog_must_agree(self) -> None:
         (self.repo / "CHANGELOG.md").write_text(
@@ -121,19 +121,19 @@ class ReleaseMainTests(unittest.TestCase):
         git("commit", "-q", "-am", "bump changelog", cwd=self.repo)
         result = self.run_script("--dry-run")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("не совпадает", result.stderr)
+        self.assertIn("does not match", result.stderr)
 
     def test_existing_tag_is_refused(self) -> None:
         git("tag", "v1.2.3", cwd=self.repo)
         result = self.run_script("--dry-run")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("уже существует", result.stderr)
+        self.assertIn("already exists", result.stderr)
 
     def test_running_on_main_is_refused(self) -> None:
         git("checkout", "-q", "main", cwd=self.repo)
         result = self.run_script("--dry-run")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("ветки разработки", result.stderr)
+        self.assertIn("development branch", result.stderr)
 
 
 if __name__ == "__main__":

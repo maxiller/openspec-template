@@ -16,62 +16,62 @@ next: 30-verify.md
 
 # Build: add-password-reset
 
-## Учтённые входы
+## Inputs Consumed
 
-| ID | Что | Как учтено |
+| ID | What | How addressed |
 | --- | --- | --- |
-| T-002 | Выдача reset-токена | Реализована в `auth/reset.py` |
-| D-002 | Одноразовый токен | Добавлена пометка `used_at` |
-| R-002 | Утечка токена в логи | Тело запроса исключено из логов |
+| T-002 | Reset token issuance | Implemented in `auth/reset.py` |
+| D-002 | One-time token | A `used_at` marker was added |
+| R-002 | Token leakage into logs | The request body is excluded from logs |
 
-## Что сделано
+## What was done
 
-Добавлены таблица `password_reset_tokens`, сервис выдачи и endpoint
-`POST /auth/reset`. Токен хранится в виде SHA-256 хеша.
+Added the `password_reset_tokens` table, the issuance service, and the
+`POST /auth/reset` endpoint. The token is stored as a SHA-256 hash.
 
-## Задачи
+## Tasks
 
-| ID | Задача | Владелец | Статус | Доказательство | Commit |
+| ID | Task | Owner | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- |
-| T-002 | Реализовать выдачу reset-токена | Developer | done | `pytest tests/auth/test_reset.py` — 6 passed | `a1b2c3d` |
-| T-003 | Добавить endpoint сброса | Developer | done | `pytest tests/api/test_reset.py` — 5 passed | `f6a7b8c` |
+| T-002 | Implement reset token issuance | Developer | done | `pytest tests/auth/test_reset.py` — 6 passed | `a1b2c3d` |
+| T-003 | Add the reset endpoint | Developer | done | `pytest tests/api/test_reset.py` — 5 passed | `f6a7b8c` |
 
-## Отклонения от плана
+## Deviations from the plan
 
-| Пункт плана | Отклонение | Причина | Новый ID |
+| Plan item | Deviation | Reason | New ID |
 | --- | --- | --- | --- |
-| — | Нет отклонений | — | — |
+| — | No deviations | — | — |
 
-## Решения
+## Decisions
 
-| ID | Решение | Обоснование | Альтернативы | Последствия | Статус |
+| ID | Decision | Rationale | Alternatives | Consequences | Status |
 | --- | --- | --- | --- | --- | --- |
-| D-002 | Токен одноразовый | Исключает повторное использование | Многоразовый токен | Нужна пометка used_at | accepted |
+| D-002 | The token is one-time | Prevents reuse | Reusable token | A used_at marker is needed | accepted |
 
-## Риски
+## Risks
 
-| ID | Риск | Вероятность | Влияние | Смягчение | Владелец | Статус |
+| ID | Risk | Likelihood | Impact | Mitigation | Owner | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| R-002 | Утечка токена в логи | Низкая | Высокое | Запрет логирования тела запроса | Developer | mitigated |
+| R-002 | Token leakage into logs | Low | High | Do not log the request body | Developer | mitigated |
 
-## Доказательства
+## Evidence
 
-- Коммиты: `a1b2c3d`, `f6a7b8c`.
-- Тесты: `pytest tests/auth/test_reset.py tests/api/test_reset.py` — 11 passed.
-- Линт и типы: `ruff check`, `mypy` — без ошибок.
-- Безопасность: токен хранится в виде хеша, тело запроса не логируется.
+- Commits: `a1b2c3d`, `f6a7b8c`.
+- Tests: `pytest tests/auth/test_reset.py tests/api/test_reset.py` — 11 passed.
+- Lint and types: `ruff check`, `mypy` — no errors.
+- Security: the token is stored as a hash, the request body is not logged.
 
-## Передача в Verify
+## Handoff to Verify
 
-- Что проверять в первую очередь: одноразовость и код 410.
-- Известные ограничения: старые сессии не инвалидируются.
-- Как запустить: `pytest tests/auth tests/api`.
-- Открытые задачи и риски: R-003.
+- What to verify first: one-time use and the 410 code.
+- Known limitations: old sessions are not invalidated.
+- How to run it: `pytest tests/auth tests/api`.
+- Open tasks and risks: R-003.
 
-## Гейт шага
+## Step Gate
 
-- [x] Все задачи плана закрыты или отложены с причиной.
-- [x] Для каждой задачи есть доказательство и коммит.
-- [x] Новые решения и риски занесены в `ledger.md`.
-- [x] Quality gates разработчика пройдены.
-- [x] Тестировщику хватает данных для воспроизведения.
+- [x] All plan tasks are closed or deferred with a reason.
+- [x] Every task has evidence and a commit.
+- [x] New decisions and risks are entered in `ledger.md`.
+- [x] The developer quality gates pass.
+- [x] The tester has enough to reproduce.

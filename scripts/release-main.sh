@@ -42,7 +42,7 @@ while [ "$#" -gt 0 ]; do
     --via-pr) via_pr=1 ;;
     --no-wait) wait_ci=0 ;;
     -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "error: unknown argument «$1»" >&2; exit 2 ;;
+    *) echo "error: unknown argument \"$1\"" >&2; exit 2 ;;
   esac
   shift
 done
@@ -64,36 +64,36 @@ have() {
 
 current_branch="$(git rev-parse --abbrev-ref HEAD)"
 [ "$current_branch" = "$BRANCH" ] && \
-  die "релиз идёт с ветки разработки, а текущая ветка — сама $BRANCH"
+  die "the release runs from the development branch, but the current branch is $BRANCH itself"
 
 if [ -n "$(git status --porcelain)" ]; then
   git status --short >&2
-  die "рабочее дерево грязное: закоммитьте или уберите изменения"
+  die "working tree is dirty: commit or discard changes"
 fi
 
-[ -f VERSION ] || die "нет файла VERSION"
+[ -f VERSION ] || die "no VERSION file"
 version="$(tr -d '[:space:]' < VERSION)"
 case "$version" in
   [0-9]*.[0-9]*.[0-9]*) : ;;
-  *) die "VERSION не похож на semver: «$version»" ;;
+  *) die "VERSION does not look like semver: \"$version\"" ;;
 esac
 
-[ -f CHANGELOG.md ] || die "нет CHANGELOG.md"
+[ -f CHANGELOG.md ] || die "no CHANGELOG.md"
 changelog_version="$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)"
 [ "$changelog_version" = "$version" ] || \
-  die "VERSION ($version) не совпадает с верхней секцией CHANGELOG ($changelog_version)"
+  die "VERSION ($version) does not match the top CHANGELOG section ($changelog_version)"
 
 tag="v$version"
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-  die "тег $tag уже существует локально"
+  die "tag $tag already exists locally"
 fi
 
-say "версия $version, тег $tag"
+say "version $version, tag $tag"
 
 # The release commit is built from HEAD of the working branch; the branch must
 # contain everything it should publish.
 if ! git merge-base --is-ancestor HEAD "$current_branch"; then
-  die "HEAD не принадлежит ветке $current_branch"
+  die "HEAD does not belong to branch $current_branch"
 fi
 
 excluded="openspec/changes openspec/specs"
@@ -132,7 +132,7 @@ tree="$(git write-tree)"
 unset GIT_INDEX_FILE
 
 if ! git rev-parse -q --verify "$REMOTE/$BRANCH" >/dev/null; then
-  die "нет ссылки $REMOTE/$BRANCH: сделайте git fetch $REMOTE"
+  die "no $REMOTE/$BRANCH ref: run git fetch $REMOTE"
 fi
 base="$(git rev-parse "$REMOTE/$BRANCH")"
 files="$(git ls-tree -r --name-only "$tree" | wc -l | tr -d ' ')"
@@ -175,16 +175,16 @@ release_commit="$(git commit-tree "$tree" -p "$base" -F "$tmp/commit-message")"
 
 rm -rf "$tmp/tree"
 git worktree add --detach "$tmp/tree" "$release_commit" >/dev/null 2>&1 || \
-  die "не удалось создать временный worktree"
+  die "failed to create a temporary worktree"
 tree_worktree="$tmp/tree"
 
-say "родитель $base, файлов в релизе: $files, ветка $current_branch"
+say "parent $base, files in release: $files, branch $current_branch"
 
 if [ "$dry_run" = "1" ]; then
-  say "--dry-run: ничего не опубликовано"
-  say "на публикации будет проверено, что тег $tag свободен и на $REMOTE"
-  say "было бы: commit $release_commit → make check → push --force-with-lease $REMOTE $BRANCH → tag $tag" \
-      "$( [ "$via_pr" = "1" ] && echo '(через PR)' || echo '(push)' )"
+  say "--dry-run: nothing published"
+  say "on publish it will check that tag $tag is free and on $REMOTE"
+  say "would be: commit $release_commit → make check → push --force-with-lease $REMOTE $BRANCH → tag $tag" \
+      "$( [ "$via_pr" = "1" ] && echo '(via PR)' || echo '(push)' )"
   exit 0
 fi
 
@@ -194,42 +194,42 @@ fi
 # branch: the release commit is built on top of main and replaces the branch.
 # --force-with-lease below still refuses if main moved after this fetch.
 
-say "make check на дереве релиза"
+say "make check on the release tree"
 if ! ( cd "$tmp/tree" && make check > "$tmp/check.log" 2>&1 ); then
   tail -40 "$tmp/check.log" >&2
-  die "make check упал на дереве релиза"
+  die "make check failed on the release tree"
 fi
-say "make check пройден"
+say "make check passed"
 
 if ! have gh; then
-  [ "$via_pr" = "1" ] && die "--via-pr требует gh, но его нет в PATH"
-  say "gh не найден: пуш и тег выполнятся через git, ожидание CI пропущено"
+  [ "$via_pr" = "1" ] && die "--via-pr requires gh, but it is not in PATH"
+  say "gh not found: push and tag will run via git, CI wait skipped"
 fi
 
 # A tag that exists only on the remote is the worse case: the push of main
 # would succeed and the tag push would then be rejected, leaving a half release.
 if [ -n "$(git ls-remote --tags "$REMOTE" "refs/tags/$tag" 2>/dev/null || true)" ]; then
-  die "тег $tag уже существует на $REMOTE"
+  die "tag $tag already exists on $REMOTE"
 fi
 
 # --- publish --------------------------------------------------------------
 
 if [ "$via_pr" = "1" ]; then
-  have gh || die "--via-pr требует gh"
+  have gh || die "--via-pr requires gh"
   branch="release/v$version"
-  git push "$REMOTE" "$release_commit:refs/heads/$branch" || die "не удалось опубликовать ветку $branch"
+  git push "$REMOTE" "$release_commit:refs/heads/$branch" || die "failed to publish branch $branch"
   pr_url="$(gh pr create --base "$BRANCH" --head "$branch" \
     --title "$subject" --body-file "$message" 2>&1 | tail -1)" || \
-    die "не удалось создать PR: $pr_url"
+    die "failed to create PR: $pr_url"
   say "PR: $pr_url"
   gh pr merge "$pr_url" --squash --delete-branch >/dev/null || \
-    die "не удалось слить PR $pr_url"
+    die "failed to merge PR $pr_url"
   git fetch "$REMOTE" "$BRANCH" >/dev/null 2>&1 || true
   released="$(git rev-parse "$REMOTE/$BRANCH")"
   say "main = $released"
 else
   git push --force-with-lease="$BRANCH:$base" "$REMOTE" \
-    "$release_commit:refs/heads/$BRANCH" || die "пуш не выполнен"
+    "$release_commit:refs/heads/$BRANCH" || die "push failed"
   released="$(git rev-parse "$REMOTE/$BRANCH")"
   say "main = $released"
 fi
@@ -239,9 +239,9 @@ fi
 # Tagging needs git, not gh: the tag is part of the release, not of the
 # forge integration.
 git tag -a "$tag" "$released" -m "$version" 2>/dev/null || \
-  say "тег $tag уже существует локально"
-git push "$REMOTE" "refs/tags/$tag" || die "не удалось опубликовать тег $tag"
-say "тег $tag опубликован"
+  say "tag $tag already exists locally"
+git push "$REMOTE" "refs/tags/$tag" || die "failed to publish tag $tag"
+say "tag $tag published"
 
 if [ "$wait_ci" = "1" ] && have gh; then
   run_id=""
@@ -252,15 +252,15 @@ if [ "$wait_ci" = "1" ] && have gh; then
     sleep 10
   done
   if [ -n "$run_id" ]; then
-    say "ждём CI: run $run_id"
+    say "waiting for CI: run $run_id"
     gh run watch "$run_id" --exit-status >/dev/null 2>&1 || {
       gh run view "$run_id" --log-failed 2>&1 | tail -40 >&2
-      die "CI на $released упал; релиз опубликован, но красный"
+      die "CI on $released failed; the release is published but red"
     }
-    say "CI зелёный"
+    say "CI green"
   else
-    say "CI-ран для $released не нашёлся; проверите вручную"
+    say "no CI run for $released found; check manually"
   fi
 fi
 
-say "готово: $version → $BRANCH ($released), тег $tag"
+say "done: $version → $BRANCH ($released), tag $tag"
