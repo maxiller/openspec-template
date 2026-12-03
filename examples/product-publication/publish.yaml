@@ -1,0 +1,20 @@
+# publish.yaml — an example product manifest.
+#
+# Copy this file to the repository root of a project that publishes a product;
+# `sh scripts/publish-product.sh --dry-run` then plans the publication. Without a
+# publish.yaml at the root the project stays in single-repository mode and the
+# command refuses — this template ships none (README.md, "Publish the product").
+#
+# Restricted format: top-level `key: value` pairs, `- item` list lines, `#`
+# comments and blank lines. Nothing is nested; a list under a field is refused.
+source: product            # required: the directory that becomes the product root
+remote: git@example.com:acme/product.git   # required: the product repository
+license: LICENSE           # optional: one committed file published as LICENSE
+# allow_local: true        # optional, default false: publish to a repository on
+#   this machine. Off by default on purpose — a local target is refused however
+#   it is spelled, because a loopback `file:` URL is exactly how a publication
+#   reaches the development repository (README.md, "Publish the product").
+# readme: PRODUCT.md       # optional: one committed file published as README.md.
+#   It must be a file OUTSIDE `source`: an override whose product path the source
+#   root already publishes is refused (product/README.md would collide with
+#   README.md, because every file under the source root is published stripped).

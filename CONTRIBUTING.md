@@ -78,6 +78,33 @@ consequences are". Do not retell the diff in the body.
 - [ ] The message explains the reason for the change.
 - [ ] The commit contains no secrets, tokens, or personal data.
 
+## Commits in a two-repository project
+
+A project that publishes a product has two histories with different rules, and
+the difference is deliberate rather than an exception to the rules above:
+
+- **The development repository** — the one you work in. Everything in this file
+  applies to it: one finished feature per commit, code/test/documentation
+  together, the gate rules below.
+- **The product repository** — what the client pulls. Nothing is ever committed
+there by hand and no development history reaches it. It receives only the tool's
+  own release commits: one commit per release plus an annotated tag, written by
+  `scripts/publish-product.sh`, which builds the tree from `HEAD`, refuses a
+  dirty tree, and pushes branch and tag in one atomic push.
+
+So there is no commit convention to follow *inside* the product repository: its
+commit messages are generated (`chore(release): product <version>` plus that
+version's product `CHANGELOG.md` section and the `Product-Release:`/
+`Product-Source:` trailers), and its content is whatever the manifest's `source`
+root contains. Editing the product means editing the development tree and
+publishing again — a hand-made commit in the product repository is exactly what
+the drift guard refuses on the next run.
+
+A publication is therefore reviewed in the development repository (the commit
+that changes the product) and again before publishing (`--dry-run` prints the
+tree, the file list and the diff). Its independence is why the product version
+lives in the product `VERSION`/`CHANGELOG.md` and not in this repository's.
+
 ## Rules of this repository (the template)
 
 - Template development happens on the `feat/template-delta` branch, not on `main`.
@@ -91,5 +118,8 @@ consequences are". Do not retell the diff in the body.
   validation).
 - The local `pre-commit` (`.githooks/pre-commit`) runs `verify-feedback.py --all`;
   install it with `make hooks` or `init-project.sh`.
+- The template publishes no product: it ships no `publish.yaml`, so
+  `sh scripts/publish-product.sh --dry-run` reports single-repository mode and
+  exits non-zero without touching any repository.
 - In CI: `python3 scripts/verify-feedback.py --all` and `openspec validate --all`.
 - Locally before sending: `make check` (tests, the reference loop, the report, OpenSpec).

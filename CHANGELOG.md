@@ -5,6 +5,71 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.8.0] - 2026-12-03
+
+### Added
+
+- **`scripts/publish-product.sh` — the product goes to its own repository.** A
+  `publish.yaml` at the repository root declares that a project publishes a
+  product (`source`, `remote`, optional `readme`/`license`); without it the project
+  stays in single-repository mode and the command refuses, naming the expected
+  path. The published tree is assembled from `HEAD` in a temporary
+  `GIT_INDEX_FILE` — the working tree and the real index are never read or
+  written — then committed as one commit and published with an annotated tag in a
+  single `--atomic --force-with-lease` push, so a failed push leaves the product
+  remote exactly as it was. `git mktag` builds the tag object and the push goes by
+  object id, so the development repository gains no `refs/tags/v*` and a product
+  version cannot collide with the framework's own tag.
+- **The manifest is a restricted YAML subset** parsed by the standard library
+  (`scripts/publish_product.py`): `key: value`, `- item`, `#` comments, blank
+  lines. A mistake is refused by line number rather than half-understood, and no
+  new dependency is added.
+- **Guards with one condition phrase and one remedy each**: a missing manifest,
+  an unparsable or unknown field, development content in `source`/`readme`/
+  `license` (equal, inside or ancestor of `openspec/`, `.agents/`, `scripts/`,
+  `docs/`, `AGENTS.md`, `CONTRIBUTING*`), an uncommitted or colliding override,
+  credentials in the manifest or the current branch's own remote as the product
+  remote, a dirty tree, a built tree with a symlink, a gitlink, a feedback
+  artifact or development content at the product root, a product `VERSION` that
+  disagrees with its `CHANGELOG.md`, a remote head that is not a release of this
+  project, a duplicate tag, and a product remote that carries a branch other than
+  `main` (refused with the command that deletes it). The product remote in the
+  manifest is resolved the way git resolves it — `insteadOf`, relative paths, `~`,
+  `file://` — and refused when it turns out to be the development repository or one
+  of its remotes, or when it cannot be resolved at all. A product's own `docs/` and
+  scripts are product content, not development content, and are published.
+- **A local product remote is opt-in** (`allow_local`, default false). Five review
+  rounds found five spellings of the development repository that reached it —
+  relative paths, `localhost` case, percent-encoded hosts and paths, case-changed
+  paths, symlinks, and finally loopback `file:` URLs (`127.0.0.1`, `127.1`,
+  `0.0.0.0`, `[::1]`, `localhost.`, with ports). Enumeration was losing, so the
+  posture changed: a local target is refused *before* it is classified, whatever its
+  spelling, unless the manifest sets `allow_local: true`; with the opt-in the
+  comparison is filesystem identity (`st_dev`/`st_ino`), which also covers
+  case-insensitive volumes, symlinks and hard links. A `file:` URL for another host
+  is refused in both modes.
+- **Adopting an existing product repository by seeding**, documented in
+  `README.md`/`README.ru.md`: publish into an empty local repository with
+  `allow_local`, then push its root commit and tag to the product remote. The
+  previous delete-the-branch recipe does not work on a default bare server
+  (`receive.denyDeleteCurrent`).
+- **`--dry-run`** prints the source, the remote, the base, the product version and
+  tag, the tree id, the exact file list and the diff against the product remote,
+  and creates no commit, no tag and no ref.
+- **`make publish`** runs the command; `make check` never touches it.
+- **`scripts/tests/test_publish_product.py`** — 57 cases on throwaway bare
+  repositories (no network): every refusal, the opt-out path, first and second
+  publication, a foreign remote head, a duplicate tag, a stale lease and a
+  server-side rejection.
+
+### Changed
+
+- **`README.md`/`README.ru.md` gained a "Publish the product" section**, `AGENTS.md`
+  a "Product publication" note, and `CONTRIBUTING.md`/`CONTRIBUTING.ru.md` state
+  how commits work when one project has a development repository and a product
+  repository. `examples/product-publication/publish.yaml` is an example manifest;
+  the template itself ships none, so it stays in single-repository mode.
+
 ## [0.7.0] - 2026-12-01
 
 ### Added

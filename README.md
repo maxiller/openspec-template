@@ -101,7 +101,9 @@ scripts/
 ├── feedback-report.py ← delta: report on loop metrics
 └── tests/             ← delta: unit tests for the validator and the report
 examples/
-└── feedback/          ← delta: the reference, fully filled loop
+├── feedback/          ← delta: the reference, fully filled loop
+└── product-publication/
+    └── publish.yaml   ← delta: example product manifest (copy it to the root)
 docs/
 └── feedback-metrics.md ← delta: pilot metrics
 .github/workflows/
@@ -344,6 +346,154 @@ commit, so the script publishes with `--force-with-lease` (not `--force`: if
 `main` has moved ahead since `git fetch`, the push is rejected). A direct push
 that bypasses the script is caught by the `main-history` CI job: if a merge
 commit appears in `main`'s history, the build fails.
+
+### Publish the product
+
+A project either publishes a product or it does not. A `publish.yaml` at the
+repository root means "this project publishes a product"; without it the project
+stays in single-repository mode, and `scripts/publish-product.sh` refuses with a
+non-zero exit and names the expected path. This template ships no `publish.yaml`,
+so it stays in single-repository mode.
+
+The manifest is a restricted YAML subset — `key: value` pairs, `- item` lines,
+`#` comments, blank lines — parsed by the standard library, so a mistake is
+refused by line rather than half-understood. An annotated example is in
+`examples/product-publication/publish.yaml`:
+
+```yaml
+# publish.yaml — this project publishes a product.
+source: product            # required: the directory that becomes the product root
+remote: git@example.com:acme/product.git   # required: the product repository
+license: LICENSE           # optional: one committed file published as LICENSE
+# allow_local: true        # optional, default false: a repository on this machine
+# readme: PRODUCT.md       # optional: one committed file published as README.md
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `source` | yes | a directory inside the repository; every file under it is published at the same relative path with that prefix stripped (`product/src/a.py` → `src/a.py`) |
+| `remote` | yes | a URL or an SSH path of the product repository. **Not** a configured remote name: every remote configured in the development repository is refused (guard 5), because the guard cannot tell a product remote from `origin` if both are configured |
+| `readme` | no | one committed file, published as `README.md`; it must be **outside** `source`, otherwise it collides with the path the source root already publishes |
+| `license` | no | one committed file, published as `LICENSE`; same rule |
+| `allow_local` | no | `true`/`false`, default `false`: publish to a repository on **this machine**. Off by default — a local target is refused however it is spelled |
+
+```sh
+# review the plan: source, remote, base, version, tag, file list, diff
+sh scripts/publish-product.sh --dry-run
+# publish: one commit plus one tag in one atomic push
+sh scripts/publish-product.sh
+# the same through make; `make check` never touches it
+make publish ARGS=--dry-run
+```
+
+The dry run is a rehearsal, not a preview: it runs every guard and prints the
+exact file list plus `git diff --stat` against the product remote, and creates no
+commit, no tag and no ref.
+
+What is checked, in this order, before anything is written (each refusal names
+the condition and the remedy and exits non-zero):
+
+1. the arguments (`--dry-run` only); the command runs inside a git work tree;
+2. the manifest exists (`publish.yaml`) and fits the restricted format;
+3. `source` exists in `HEAD`, is a directory, and is not development content;
+4. `readme`/`license` are committed files, are not development content, and do
+   not collide with a path the source root already publishes;
+5. the remote carries no credentials, and is safe to publish to. A **local**
+   target — any path, or any `file:` URL, whatever its spelling — is refused
+   unless the manifest sets `allow_local: true`. A `file:` URL whose host is not
+   this machine is refused in both postures. A network remote is compared against
+   the development repository and every remote configured there, resolved the way
+   git resolves it (`insteadOf`, ports, `.git`, case), and refused when it cannot
+   be resolved;
+6. the working tree is clean — the published tree is built from `HEAD`, so
+   uncommitted work would silently not ship;
+7. the built tree has no symlink, no gitlink (a nested repository), no feedback
+   artifact, and no `openspec/`, `.agents/`, `AGENTS.md` or `CONTRIBUTING*` at the
+   product root;
+8. the product `VERSION` is semver and equals the top `## [X.Y.Z]` section of the
+   product `CHANGELOG.md`, both read from the built tree;
+9. the product remote is readable and exposes **`main` only** — any other branch
+   is refused with the command that deletes it — no tag `v<version>` exists
+   there, and its `main` head carries the `Product-Release:` trailer — otherwise
+   the repository changed outside this project;
+10. branch and tag are updated together or not at all: one `git push --atomic
+    --force-with-lease`, so a tag race, a stale lease or a server-side rejection
+    leaves the product remote exactly as it was.
+
+The published tree is the source root plus the overrides: the product's own
+`VERSION`, `CHANGELOG.md`, `README.md`, `LICENSE`, and anything else it owns
+(its own `docs/`, its own `scripts/`) travel with it, while the framework's files
+outside the source root are never published. A publication adds exactly one
+commit to the single branch `main`, whose parent is the previous head (none for
+the first publication), plus an annotated tag `v<version>` on that commit. The
+commit message carries two trailers, `Product-Release: <version>` and
+`Product-Source: <development commit>`; they answer "which release did the
+client get", and the first one is how the next run recognises its own head.
+
+No local ref is created: the commit and the tag object are pushed by id, so a
+product `v1.2.3` never collides with the framework's own `v1.2.3` tag in the
+development repository.
+
+Prerequisites: **git 2.30+** (for `git mktag`) and a product remote that
+supports **atomic push**. A server without it makes the command refuse rather
+than publish a branch without its tag. Credentials belong in an SSH key or a
+credential helper, never in `publish.yaml`: a `remote` with a password or token
+is refused, and printed URLs are masked.
+
+**Adopting an existing product repository** is a manual step, not a flag, and it
+works by seeding: publish into an empty repository on this machine (with
+`allow_local`), then push its root commit and tag to the product remote. There is
+no delete-the-branch step — a default bare server refuses
+`git push <remote> :refs/heads/main` (`receive.denyDeleteCurrent`), and there is no
+"first product commit" to invent: the tool creates it.
+
+```sh
+# 1. an empty seeding repository on this machine
+git init --bare /tmp/product-seed.git
+
+# 2. publish into it: publish.yaml gets
+#      remote: /tmp/product-seed.git
+#      allow_local: true
+sh scripts/publish-product.sh
+
+# 3. the root commit the tool just made
+git --git-dir=/tmp/product-seed.git log -1 --format=%H main        # ROOT
+
+# 4. delete the foreign history's tags, then push the root commit over its branch
+git ls-remote --tags <product remote>                              # inspect first
+git push <product remote> --delete v0.1.0 v0.2.0                   # the tags you found
+git push --force <product remote> <ROOT>:refs/heads/main
+
+# 5. push the tag — from the SEED, which is where it lives: the tool never
+#    creates a tag ref in the development repository
+git --git-dir=/tmp/product-seed.git push <product remote> refs/tags/v<version>
+
+# 6. point publish.yaml back at the product remote and drop allow_local
+```
+
+Step 4 deletes the tags on purpose: a tag left over from the foreign history names a
+commit that is no longer on `main`, so a client that checks out `v0.1.0` gets the
+repository the project was just adopted away from. The tags are deleted *before* the
+root commit is forced in, so `ls-remote` still lists them when you inspect.
+
+After that the ordinary guards apply, and later publications add one commit on top
+of the seeded root. Steps 4 and 5 are safe only because the product repository
+holds nothing the client authored — the client only pulls. There is deliberately
+no `--adopt` flag: a flag that skips the drift check is one typo away from
+overwriting a foreign commit, while seeding is deliberate and visible.
+
+**Withdrawing a published release** is manual as well, because a client that has
+already pulled has to reset:
+
+```sh
+git push --force-with-lease=main:<current> <product remote> <previous>:refs/heads/main
+git push <product remote> :refs/tags/v<version>
+```
+
+Un-adopting is deleting `publish.yaml`: the product repository is untouched, the
+development tree is unchanged, and the project is back in single-repository mode.
+The manifest's `source` is the only layout decision, so moving the product later
+is a `git mv` plus one line and the published paths do not change.
 
 ## Checks and CI
 

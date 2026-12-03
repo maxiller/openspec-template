@@ -163,6 +163,47 @@ CI job: a merge commit in `main`'s history is an error.
 The version is changed manually (`VERSION` + a section in `CHANGELOG.md`) **before**
 running the script: the script does not invent a version number.
 
+## Product publication
+
+A project either publishes a product or it does not. A `publish.yaml` at the
+repository root means "this project publishes a product"; without one the project
+stays in single-repository mode, which is this template's own state — the
+repository ships no manifest on purpose.
+
+```sh
+sh scripts/publish-product.sh --dry-run   # plan: tree, file list, diff
+sh scripts/publish-product.sh             # one commit + one tag, one atomic push
+```
+
+The published set is the manifest's `source` directory (published at the product
+root with the prefix stripped) plus the optional `readme`/`license` overrides.
+Development content is refused: `openspec/`, `.agents/`, `AGENTS.md` and
+`CONTRIBUTING*` at the product root, and a feedback artifact anywhere — while a
+directory the product owns itself (its own `docs/`, its own `scripts/`) is
+product content and is published. The product keeps its own `VERSION` and
+`CHANGELOG.md` under the source root, and both are read from the built tree, so
+the product version is independent of the framework's; the tag object is created
+without a local ref, so a product `vX.Y.Z` never collides with the framework's
+`vX.Y.Z`.
+
+A local target — any path or `file:` URL, in any spelling — is refused by default;
+`allow_local: true` in the manifest is the explicit opt-in for publishing to a
+repository on this machine, and the development-repository guard then carries the
+safety alone. A `file:` URL for another host is refused in both modes.
+
+Every refusal names the condition and the remedy and exits non-zero: a dirty
+tree, development content, a symlink, a gitlink, a product `VERSION` that
+disagrees with its `CHANGELOG.md`, a remote head that is not a release of this
+project, a duplicate tag, credentials in the manifest, a local target without the
+opt-in. A publication is
+all-or-nothing on the product remote: branch and tag go out in one atomic push,
+and a server without atomic support makes the command refuse.
+
+Prerequisites: git 2.30+ (for `git mktag`) and a product remote that supports
+atomic push. Details: `README.md` "Release" → "Publish the product". Adopting an
+existing, non-empty product repository is a documented **manual** reset, not a
+flag.
+
 ## Commits
 
 - One commit — one finished feature or a part of it.

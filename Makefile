@@ -6,7 +6,7 @@ PYTHON ?= python3
 OPENSPEC ?= $(shell if command -v openspec >/dev/null 2>&1; then echo openspec; \
 	elif [ -x node_modules/.bin/openspec ]; then echo ./node_modules/.bin/openspec; fi)
 
-.PHONY: check test example report openspec hooks verify smoke config-check archive-check release
+.PHONY: check test example report openspec hooks verify smoke config-check archive-check release publish
 
 # One command to run every repository check.
 check: test example report openspec verify config-check smoke archive-check
@@ -46,6 +46,12 @@ archive-check:
 # Release to main: one squashed commit, checked first. See scripts/release-main.sh.
 release:
 	sh scripts/release-main.sh $(ARGS)
+
+# Publish the product to its own repository: opt-in via publish.yaml, one commit
+# plus one tag in one atomic push. `check` never touches it.
+# See scripts/publish_product.py and README.md "Release".
+publish:
+	sh scripts/publish-product.sh $(ARGS)
 
 # Install the feedback-loop pre-commit hook in this clone.
 hooks:
