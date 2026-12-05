@@ -216,6 +216,10 @@ flag.
 
 ## Checks
 
+`sh scripts/bootstrap.sh` (or `make bootstrap`) makes a clone's machine state ready on a new
+machine: it checks the compatibility matrix and converges the hook path and the OpenSpec
+workflow set. `--dry-run` reports without writing. It installs nothing.
+
 - `make check` — all checks in one command (tests, reference cycle, report,
   OpenSpec, smoke gates of a fresh change).
 - `python3 scripts/verify-feedback.py --change <change> --final` — before archiving.

@@ -6,7 +6,7 @@ PYTHON ?= python3
 OPENSPEC ?= $(shell if command -v openspec >/dev/null 2>&1; then echo openspec; \
 	elif [ -x node_modules/.bin/openspec ]; then echo ./node_modules/.bin/openspec; fi)
 
-.PHONY: check test example report openspec hooks verify smoke config-check archive-check release publish
+.PHONY: check test example report openspec hooks verify smoke config-check archive-check release publish bootstrap
 
 # One command to run every repository check.
 check: test example report openspec verify config-check smoke archive-check
@@ -52,6 +52,12 @@ release:
 # See scripts/publish_product.py and README.md "Release".
 publish:
 	sh scripts/publish-product.sh $(ARGS)
+
+# Verify the machine state and converge what a clone cannot carry: hooks path,
+# OpenSpec workflow set. `check` never touches it. See README.md "Compatibility and
+# versions" and scripts/bootstrap.py.
+bootstrap:
+	sh scripts/bootstrap.sh $(ARGS)
 
 # Install the feedback-loop pre-commit hook in this clone.
 hooks:

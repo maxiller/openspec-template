@@ -5,6 +5,39 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.9.0] - 2026-12-04
+
+### Added
+
+- **`scripts/bootstrap.sh` — a fresh clone becomes a working environment in one
+  command.** It checks the compatibility matrix (git, Python, the OpenSpec CLI, and Node
+  as advice) and converges the two settings a `git clone` cannot carry: the clone's
+  `core.hooksPath=.githooks`, which is what makes the `feedback-loop` pre-commit gate run
+  at all, and the machine-level OpenSpec workflow set, which is where `verify` lives and
+  which silently does not travel with a clone. Every row prints the version found and the
+  version required, all gaps are reported in one run rather than one failure at a time,
+  and the command reports itself ready only when nothing is left to fix.
+- **`--dry-run`** prints the same rows plus what it would write, and writes nothing, so a
+  shared or work machine can be rehearsed before it is changed.
+- **It installs nothing.** A missing or outdated tool is named with the command to run;
+  there is no installer, no package manager and no network access on this path.
+- **`make bootstrap`** as the entry point, next to `make hooks`.
+
+### Changed
+
+- **`README.md` "How to use"** gains the bootstrap step, and **"Compatibility and
+  versions"** now says what is checked in an existing clone.
+- **`README.md` "Workflow set"** documents the non-interactive equivalent of the picker,
+  because a script cannot drive an interactive picker and because `profile: core` ignores
+  a stored workflow list — the list and the profile have to move together.
+
+### Notes
+
+- The checked values are imported from `scripts/init_project.py` rather than copied, so
+  the initialiser and the bootstrap cannot drift; the initialiser itself is unchanged.
+- An unreadable machine configuration is reported as unverified and nothing is written:
+  an answer the command could not read is never treated as a satisfied prerequisite.
+
 ## [0.8.0] - 2026-12-03
 
 ### Added

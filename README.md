@@ -27,7 +27,17 @@ OpenSpec itself.
    It is idempotent: a repeat run does not break the settings. Arguments are
    passed through to `init`, for example `--tools zed`; `--no-hooks` disables the
    hook, `--keep-template-artifacts` keeps the template's specs and archive.
-4. Start with the **Frame** step of the `feedback-loop` process (see below). Read
+4. On a new machine, make the clone ready in one command:
+   ```sh
+   sh scripts/bootstrap.sh --dry-run   # the report: every prerequisite, found vs required
+   sh scripts/bootstrap.sh             # converge, then report as ready or not
+   ```
+   It checks the versions in "Compatibility and versions", installs the process gate
+   (`core.hooksPath=.githooks`) and makes the OpenSpec workflow set the process needs
+   available — including `verify`, which is machine configuration and does not travel
+   with a clone. It installs nothing: a missing or outdated tool is reported with the
+   command to run. A second run changes nothing.
+5. Start with the **Frame** step of the `feedback-loop` process (see below). Read
    `AGENTS.md` first — it is the agent's mandatory starting index: it points to
    `.agents/skills/feedback-loop/SKILL.md` and to the role charter. Run the
    `feedback-loop` skill (`/feedback-loop` in Claude Code, `$feedback-loop` in
@@ -202,7 +212,17 @@ A profile is machine-level configuration, not part of the repository. `core`
 `bulk-archive`, `new`, `continue`, `ff`, `onboard`) are enabled like this:
 
 ```sh
-openspec config profile
+openspec config profile   # interactive picker, for a human
+openspec update
+```
+
+A script cannot drive the picker, so `scripts/bootstrap.sh` uses the equivalent that can
+be run non-interactively — it writes the workflow list and then switches the profile,
+because `profile: core` **ignores** a stored list:
+
+```sh
+openspec config set workflows '["propose","explore","apply","update","sync","archive","verify"]'
+openspec config set profile custom
 openspec update
 ```
 
@@ -590,10 +610,14 @@ The compatibility matrix and what CI verifies:
 | --- | --- | --- |
 | OpenSpec CLI | 2.1.0 | 2.1.x, 2.2.x (CI: 2.1.1 and 2.2.0) |
 | Python | 3.9 | 3.9, 3.12 |
+| git | 2.30 | 2.54 |
 | Node.js (for `npm install -g`) | 22.20.0 | 22.20.0 |
 
 The CLI minimum is checked at initialization: `scripts/init_project.py` rejects
-an outdated version before running `openspec init`.
+an outdated version before running `openspec init`. In an existing clone,
+`sh scripts/bootstrap.sh` checks the whole matrix — git, Python, the OpenSpec CLI and,
+as advice only, Node — and reports each row with the version found and the version
+required.
 
 The tested range is what blocks CI. Versions above it are exercised by an
 advisory job (`@latest`): its failure does not block a PR, but it is visible
