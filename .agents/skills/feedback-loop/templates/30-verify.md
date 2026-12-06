@@ -32,10 +32,11 @@ next: 40-learn.md
 
 ## Verification stages
 
-This section is mandatory when the change's `.openspec.yaml` declares
+This section is mandatory only when the change's `.openspec.yaml` declares
 `x-verify-stages` (alias `verify_stages`). Allowed stages: `spec`, `code`,
 `security`, `qa`; verdicts: `pass`, `skip` (only with a reason), `fail`
-(blocker). If no stages are declared, the rows of the section are still checked.
+(blocker). If no stages are declared, the section is optional and its rows are
+not validated — leave the placeholder or delete the section.
 
 | Stage | Role | Verdict | Evidence |
 | --- | --- | --- | --- |
@@ -51,11 +52,12 @@ This section is mandatory when the change's `.openspec.yaml` declares
 
 ## Criteria Traceability
 
-"Spec scenario" is the `Scenario:` heading from `openspec/specs/` (for example,
-`Request reset creates a one-time token`). In the "Acceptance Criterion" column
-give the stable `AC-1` ID from the frame (text is also accepted for older
-cycles). If the change has `specs/`, the validator checks the scenario against
-the real scenarios.
+"Spec scenario" is the `Scenario:` heading in the change's delta spec at
+`openspec/changes/<change>/specs/<capability>/spec.md` while the change is
+active; the validator checks the scenario against that file. After archiving,
+the same scenario names live in `openspec/specs/<capability>/spec.md`. Give the
+stable `AC-1` ID from the frame in the "Acceptance Criterion" column (text is
+also accepted for older cycles).
 
 | Acceptance Criterion | Spec scenario | Verification | Result | Evidence |
 | --- | --- | --- | --- | --- |

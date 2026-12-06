@@ -177,4 +177,92 @@ done
 if [ "$status" -ne 0 ]; then
   exit 1
 fi
-echo "check-config-injection: guidance reaches the CLI for apply and archive"
+
+# Artifact rules: the same silent-drop failure applies to rules.proposal,
+# rules.specs, rules.design, and rules.tasks. Compare each declared list with
+# the `rules` array the CLI applies for that artifact; fail on a dropped entry.
+for artifact in proposal specs design tasks; do
+  if ! (cd "$work" && "$openspec_bin" instructions "$artifact" \
+      --change injection-probe --json) >"$work/rules-$artifact.json" \
+      2>"$work/rules-$artifact.err"; then
+    echo "check-config-injection: openspec instructions $artifact failed" >&2
+    cat "$work/rules-$artifact.err" >&2
+    status=1
+    continue
+  fi
+  if ! python3 - "$artifact" "$config" "$work/rules-$artifact.json" \
+      "$work/rules-$artifact.err" <<'PY'
+import json
+import sys
+
+artifact, config_path, json_path, err_path = sys.argv[1:5]
+failed = False
+
+stderr_text = open(err_path, encoding="utf-8").read()
+if "ignoring" in stderr_text and "rule" in stderr_text:
+    print(
+        f"check-config-injection: CLI dropped rules for '{artifact}':\n"
+        + stderr_text.strip(),
+        file=sys.stderr,
+    )
+    failed = True
+
+# Structural YAML-subset walk: a list item belongs to the innermost mapping
+# key above it. This follows indentation, so re-indenting the config cannot
+# break the count.
+lines = [
+    line
+    for line in open(config_path, encoding="utf-8").read().splitlines()
+    if line.strip() and not line.lstrip().startswith("#")
+]
+entries = {}
+stack = []
+for line in lines:
+    depth = len(line) - len(line.lstrip(" "))
+    body = line.strip()
+    if body.startswith("- "):
+        key = tuple(name for _, name in stack)
+        entries.setdefault(key, []).append(body[2:])
+        continue
+    if ":" not in body:
+        continue
+    key, _, value = body.partition(":")
+    while stack and stack[-1][0] >= depth:
+        stack.pop()
+    if not value.strip():
+        stack.append((depth, key.strip()))
+
+declared = len(entries.get(("rules", artifact), []))
+payload = json.load(open(json_path, encoding="utf-8"))
+applied = payload.get("rules")
+if not isinstance(applied, list):
+    print(
+        f"check-config-injection: '{artifact}' JSON has no rules array",
+        file=sys.stderr,
+    )
+    failed = True
+elif declared != len(applied):
+    print(
+        f"check-config-injection: 'rules.{artifact}' declares {declared} entries "
+        f"but the CLI applied {len(applied)}",
+        file=sys.stderr,
+    )
+    failed = True
+elif declared == 0:
+    print(
+        f"check-config-injection: 'rules.{artifact}' declares no rules; the "
+        "project contract is empty",
+        file=sys.stderr,
+    )
+    failed = True
+sys.exit(1 if failed else 0)
+PY
+  then
+    status=1
+  fi
+done
+
+if [ "$status" -ne 0 ]; then
+  exit 1
+fi
+echo "check-config-injection: guidance and rules reach the CLI"

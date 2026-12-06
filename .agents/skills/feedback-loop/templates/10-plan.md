@@ -42,6 +42,11 @@ alone.
 | --- | --- | --- | --- | --- | --- | --- |
 | T-002 |  |  | open |  |  |  |
 
+Recording evidence, updating the ledger, or producing a feedback artifact is not
+a task: a `done` task in `20-build.md` always carries a commit. The ledger's
+`none (artifact)` sentinel is for ledger rows such as frame and learn rows, not
+for Build commits.
+
 ## Decisions
 
 | ID | Decision | Rationale | Alternatives | Consequences | Status |

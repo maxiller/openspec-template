@@ -45,7 +45,9 @@ product-owner):
    non-goals, impact. A draft from `/openspec-propose` is fine: refinement happens
    at the Frame step.
 3. The deltas `specs/<capability>/spec.md` are also the product owner's: a
-   requirement and at least one scenario per requirement.
+   requirement and at least one scenario per requirement. State every
+   requirement with `SHALL` or `MUST` — `openspec validate --all --strict`
+   fails a requirement without an RFC 2119 keyword.
 4. `python3 scripts/verify-feedback.py --change <change> --gate frame` — the entry
    into the cycle; the Plan step starts only after it.
 
@@ -129,7 +131,8 @@ next to this file.
     `.openspec.yaml` (`spec`, `code`, `security`, `qa`). Then `30-verify.md` must
     have a "Verification stages" section with a verdict for each stage: `pass` with
     evidence, `skip` with a justified reason, or `fail` (blocker). Without the
-    declaration the section is optional.
+    declaration the section is optional and its rows are not validated: only a
+    declared stage needs a verdict.
 
 ## Steps
 
@@ -174,6 +177,11 @@ stock OpenSpec (read by `openspec archive` and the `/openspec-apply-change` skil
 Every entry of the form `- [ ] T-001: task text` mirrors a register task; tick an
 entry closed at the same time as its `done` status in `ledger.md`.
 
+Recording evidence, updating the ledger, or producing a feedback artifact is
+not a task: a `done` task in `20-build.md` always carries a commit, and the
+ledger's `none (artifact)` sentinel exists only for ledger rows such as frame
+and learn rows. Plan the work, and put the bookkeeping in the artifact text.
+
 ### Build
 
 Execute the tasks one at a time, recording deviations and new decisions. For every
@@ -185,7 +193,11 @@ independent features — separate commits (see `CONTRIBUTING.md`).
 ### Verify
 
 Verify from the requirements and risks, not from the implementation. Build the
-traceability "criterion → spec scenario → verification → result". File defects as
+traceability "criterion → spec scenario → verification → result". The scenario
+names come from the change's delta spec
+`openspec/changes/<change>/specs/<capability>/spec.md` while the change is
+active (that is what the validator checks); after archiving the same names live
+in `openspec/specs/`. File defects as
 tasks with priority and reproduction. Residual risks and a release / no-release
 recommendation are mandatory. Verification is done by an independent agent, session,
 or human: delegate Verify to a separate tester subagent with a clean context and no
@@ -264,4 +276,6 @@ the goal is met.
 - A decision without a rationale and alternatives is not a decision.
 - A risk without likelihood, impact, mitigation, and an owner is not a risk.
 - "Done" without evidence and a commit does not count as done.
+- Recording evidence or producing a feedback artifact is not a task; a `done`
+  Build task always carries a commit.
 - You must not weaken checks or hide defects just to finish a step.

@@ -193,6 +193,42 @@ class InitProjectTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_piped_output_keeps_running_before_banner(self) -> None:
+        # F-7: with a pipe, block-buffered print let the child's banner appear
+        # before the wrapper's own Running: line. A fake openspec keeps the test
+        # independent of the real CLI.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bindir = root / "bin"
+            bindir.mkdir()
+            cli = bindir / "openspec"
+            cli.write_text(
+                "#!/bin/sh\n"
+                'if [ "$1" = "--version" ]; then echo "2.3.0"; exit 0; fi\n'
+                'echo "OpenSpec Setup Complete"\n',
+                encoding="utf-8",
+            )
+            cli.chmod(0o755)
+            env = dict(os.environ)
+            env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+            env["PYTHON"] = sys.executable
+            completed = subprocess.run(
+                ["bash", str(ROOT / "scripts" / "init-project.sh"), "--no-hooks"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            output = completed.stdout + completed.stderr
+            self.assertIn("OpenSpec Setup Complete", output)
+            self.assertIn("Running:", output)
+            self.assertLess(
+                output.index("Running:"),
+                output.index("OpenSpec Setup Complete"),
+                output,
+            )
+
     def test_install_git_hooks_is_idempotent(self) -> None:
         git = init_project.find_git()
         if git is None:

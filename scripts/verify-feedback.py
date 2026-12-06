@@ -452,13 +452,29 @@ def change_verify_stages(change_dir: Path | None) -> tuple[str, ...]:
     stages: list[str] = []
     collecting = False
     for line in metadata.read_text(encoding="utf-8").splitlines():
-        if re.match(r"^\s*(?:x-)?verify[-_]stages:\s*$", line):
-            collecting = True
+        match = re.match(r"^\s*(?:x-)?verify[-_]stages:\s*(.*?)\s*$", line)
+        if match:
+            value = match.group(1)
+            if not value:
+                collecting = True
+                continue
+            collecting = False
+            if value.startswith("[") and value.endswith("]"):
+                # The inline YAML list form (`x-verify-stages: [qa, code]`).
+                # Missing it would make a real declaration look absent, and the
+                # opt-in stage rule would silently validate nothing.
+                stages.extend(
+                    item.strip().strip('"').strip("'")
+                    for item in value[1:-1].split(",")
+                    if item.strip()
+                )
+            else:
+                stages.append(value.strip().strip('"').strip("'"))
             continue
         if collecting:
-            match = re.match(r"^\s*-\s*(.+?)\s*$", line)
-            if match:
-                stages.append(match.group(1).strip().strip('"').strip("'"))
+            item = re.match(r"^\s*-\s*(.+?)\s*$", line)
+            if item:
+                stages.append(item.group(1).strip().strip('"').strip("'"))
             elif line.strip() and not line.startswith((" ", "\t")):
                 collecting = False
     return tuple(dict.fromkeys(stages))
@@ -583,20 +599,90 @@ def validate_coverage(
                 result.warning(verify_path, f"criterion outside frame in traceability: \"{value}\"")
 
 
+def _escaped_at(text: str, index: int) -> bool:
+    """True when ``text[index]`` is escaped by an odd run of backslashes."""
+    count = 0
+    cursor = index - 1
+    while cursor >= 0 and text[cursor] == "\\":
+        count += 1
+        cursor -= 1
+    return count % 2 == 1
+
+
+def _split_cells(text: str) -> list[str]:
+    """Split a table row on pipes that are real delimiters.
+
+    A pipe inside a backtick code span is content, and ``\\|`` is an escaped
+    literal pipe. A code span is delimited by a run of N backticks and closed by
+    the next run of exactly N backticks, as in Markdown.
+    """
+    cells: list[str] = []
+    current: list[str] = []
+    code_delimiter = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text) and text[index + 1] == "|":
+            current.append("|")
+            index += 2
+            continue
+        if char == "`":
+            run = 1
+            while index + run < len(text) and text[index + run] == "`":
+                run += 1
+            if code_delimiter == 0:
+                code_delimiter = run
+            elif code_delimiter == run:
+                code_delimiter = 0
+            current.append("`" * run)
+            index += run
+            continue
+        if char == "|" and code_delimiter == 0:
+            cells.append("".join(current))
+            current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    cells.append("".join(current))
+    return cells
+
+
 def table_cells(line: str) -> list[str]:
     stripped = line.strip()
-    if stripped.startswith("|"):
-        stripped = stripped[1:]
-    if stripped.endswith("|"):
-        stripped = stripped[:-1]
-    return [cell.strip() for cell in stripped.split("|")]
+    cells = _split_cells(stripped)
+    # A leading delimiter produces an empty first cell; a trailing unescaped
+    # delimiter produces an empty last cell. Remove only those structural cells,
+    # never a real empty column of a row written without a closing pipe.
+    if stripped.startswith("|") and cells and cells[0] == "":
+        cells = cells[1:]
+    if (
+        stripped.endswith("|")
+        and not _escaped_at(stripped, len(stripped) - 1)
+        and cells
+        and cells[-1] == ""
+    ):
+        cells = cells[:-1]
+    return [cell.strip() for cell in cells]
 
 
 def is_separator(cells: list[str]) -> bool:
     return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell or "") for cell in cells)
 
 
-def parse_table(lines: list[str]) -> tuple[list[str], list[list[str]]] | None:
+def parse_table(
+    lines: list[str],
+    result: Result | None = None,
+    where: Path | None = None,
+    section: str | None = None,
+) -> tuple[list[str], list[list[str]]] | None:
+    """Parse the first markdown table in ``lines``.
+
+    With ``result``, a row whose cell count differs from the header is reported:
+    one malformed cell silently shifts every later column, so the validator must
+    not read a value from the wrong place. Callers that only inspect the table
+    (the metrics report) omit ``result`` and keep the old behavior.
+    """
     raw = [line for line in lines if line.strip().startswith("|")]
     if len(raw) < 2:
         return None
@@ -606,6 +692,13 @@ def parse_table(lines: list[str]) -> tuple[list[str], list[list[str]]] | None:
         cells = table_cells(line)
         if is_separator(cells):
             continue
+        if result is not None and len(cells) != len(header):
+            result.error(
+                where or "",
+                f"section \"{section}\": row has {len(cells)} cells, header has"
+                f" {len(header)} — a pipe inside a cell must be escaped as \\| or"
+                " kept inside a backtick code span",
+            )
         rows.append(cells)
     return header, rows
 
@@ -630,8 +723,9 @@ def validate_table(
     require_rows: bool = True,
     primary: str | None = None,
     ignore_placeholder_rows: bool = False,
+    informational: set[str] | None = None,
 ) -> list[dict[str, str]]:
-    parsed = parse_table(lines)
+    parsed = parse_table(lines, result, where, section)
     if parsed is None:
         result.error(where, f"section \"{section}\": table not found")
         return []
@@ -642,7 +736,11 @@ def validate_table(
             where,
             f"section \"{section}\": no columns {', '.join(sorted(missing))}",
         )
-    index = {name: header.index(name) for name in required if name in header}
+    index = {
+        name: header.index(name)
+        for name in required | (informational or set())
+        if name in header
+    }
     primary_index = header.index(primary) if primary and primary in header else None
     id_index = header.index("ID") if "ID" in header else None
     data_rows = non_empty_rows(rows)
@@ -681,12 +779,17 @@ def validate_table(
         values = {name: row_value(row, index.get(name)) for name in required}
         parsed_rows.append(values)
         if strict:
-            for name, value in values.items():
-                if not value:
+            for name in required:
+                if not values.get(name):
                     result.error(
                         where,
                         f"section \"{section}\", line {number}: empty field \"{name}\"",
                     )
+        # Informational columns are returned but never required: the ledger's
+        # Step column decides which step is allowed to own an ID.
+        for name in informational or set():
+            if name in header:
+                values[name] = row_value(row, index.get(name))
     return parsed_rows
 
 
@@ -715,12 +818,16 @@ def validate_stage_table(
 ) -> None:
     """Validate the optional ``## Verification stages`` table.
 
-    Declared stages (``x-verify-stages``) must all be present; verdicts are
-    ``pass``/``skip``/``fail``; ``fail`` is a blocker, ``pass`` needs evidence
-    and ``skip`` needs a substantive reason. Undeclared extra stages are a
-    warning, because the section may be used without a declaration.
+    The section is opt-in: without ``x-verify-stages`` it is optional and its
+    rows are not validated at all, so a real row (or an unfilled placeholder)
+    produces neither an error nor a warning. With a declaration, every declared
+    stage must be present; verdicts are ``pass``/``skip``/``fail``; ``fail`` is a
+    blocker, ``pass`` needs evidence and ``skip`` needs a substantive reason.
+    Undeclared extra stages are a warning.
     """
-    parsed = parse_table(lines)
+    if not declared:
+        return
+    parsed = parse_table(lines, result, path, STAGES_SECTION)
     if parsed is None:
         result.error(path, f"section \"{STAGES_SECTION}\": table not found")
         return
@@ -940,7 +1047,7 @@ def validate_step(
         # Done-row evidence/commit checks are meaningful only for a finished
         # (or final) build: a draft may still carry the template's sample
         # "done" row (GAP-1).
-        parsed = parse_table(sections["Tasks"])
+        parsed = parse_table(sections["Tasks"], result, path, "Tasks")
         if parsed is None:
             result.error(path, "section \"Tasks\": table not found")
         else:
@@ -964,11 +1071,18 @@ def validate_step(
                             "(need a command and result, not \"OK\")",
                         )
                     if not commit:
-                        result.error(path, "task done without commit")
+                        result.error(
+                            path,
+                            "task done without commit — every done task carries a"
+                            " commit; a task whose deliverable is a feedback artifact"
+                            " is not a task",
+                        )
                     elif not is_commit_ref(commit):
                         result.error(
                             path,
-                            f"commit \"{commit}\" must be a SHA or a link to a PR/commit",
+                            f"commit \"{commit}\" must be a SHA or a link to a PR/commit"
+                            " — every done task carries a commit, and a task whose"
+                            " deliverable is a feedback artifact is not a task",
                         )
 
     if spec["id"] == "verify":
@@ -1056,15 +1170,16 @@ def is_commit_ref(value: str) -> bool:
 
 def validate_ledger(
     result: Result, path: Path, final: bool, tolerate_placeholder_rows: bool = False
-) -> tuple[set[str], dict[str, str], dict[str, str]]:
+) -> tuple[set[str], dict[str, str], dict[str, str], dict[str, str]]:
     if not path.is_file():
         result.error(path, "ledger.md not found")
-        return set(), {}, {}
+        return set(), {}, {}, {}
     text = path.read_text(encoding="utf-8")
     sections = parse_sections(text)
     ids: set[str] = set()
     decisions: dict[str, str] = {}
     statuses: dict[str, str] = {}
+    step_by_id: dict[str, str] = {}
     for section, required in LEDGER_REQUIRED.items():
         if section not in sections:
             result.error(path, f"no section \"{section}\"")
@@ -1078,6 +1193,7 @@ def validate_ledger(
             final,
             primary=SECTION_PRIMARY.get(section),
             ignore_placeholder_rows=tolerate_placeholder_rows,
+            informational={"Step"},
         )
         for number, row in enumerate(rows, start=1):
             match = ID_RE.search(row.get("ID", ""))
@@ -1090,6 +1206,7 @@ def validate_ledger(
             ids.add(item_id)
             status = row.get("Status", "").lower()
             statuses[item_id] = status
+            step_by_id[item_id] = row.get("Step", "").strip().lower()
             allowed = {
                 "Tasks": TASK_STATUSES,
                 "Decisions": DECISION_STATUSES,
@@ -1102,7 +1219,7 @@ def validate_ledger(
                 )
             if section == "Decisions":
                 decisions[item_id] = status
-    return ids, decisions, statuses
+    return ids, decisions, statuses, step_by_id
 
 
 def validate_waiver(result: Result, path: Path, change_dir: Path | None) -> bool:
@@ -1161,7 +1278,7 @@ def _validate_waiver_ledger(result: Result, feedback: Path, final: bool) -> None
     frontmatter = parse_frontmatter(waiver_path.read_text(encoding="utf-8"))
     # A trivial change may legitimately keep the ledger's template rows: they
     # are noise here, not an unfinished full cycle.
-    _, decisions, _ = validate_ledger(
+    _, decisions, _, _ = validate_ledger(
         result, feedback / "ledger.md", final, tolerate_placeholder_rows=True
     )
     decision = frontmatter.get("decision", "").strip()
@@ -1193,6 +1310,7 @@ def validate_feedback(
     final: bool,
     change_dir: Path | None = None,
     lenient: bool = False,
+    gate_step: str | None = None,
 ) -> None:
     if not feedback.is_dir():
         if lenient:
@@ -1221,7 +1339,9 @@ def validate_feedback(
         result.warning(feedback, "change marked waiver: steps not checked")
         return
 
-    ledger_ids, _, ledger_statuses = validate_ledger(result, feedback / "ledger.md", final)
+    ledger_ids, _, ledger_statuses, ledger_steps = validate_ledger(
+        result, feedback / "ledger.md", final
+    )
     iterations = iteration_dirs(feedback)
     if not iterations:
         flat = [feedback / spec["file"] for spec in STEP_SPECS if (feedback / spec["file"]).is_file()]
@@ -1364,12 +1484,32 @@ def validate_feedback(
                 if status != "complete":
                     result.error(path, f"in the final check step {step} is not complete")
 
+    # Best known state of each step artifact across iterations: an ID is checked
+    # against a step only once that step has a complete artifact.
+    artifact_state: dict[str, str] = {}
+    for statuses in statuses_by_iteration.values():
+        for step, status, _ in statuses:
+            if status == "complete":
+                artifact_state[step] = "complete"
+            elif status != "missing" and artifact_state.get(step) != "complete":
+                artifact_state[step] = "incomplete"
+
     missing_in_ledger = sorted(all_step_ids - ledger_ids)
     missing_in_steps = sorted(ledger_ids - all_step_ids)
     for item in missing_in_ledger:
         result.error(feedback / "ledger.md", f"ID {item} exists in steps but is absent from ledger")
     for item in missing_in_steps:
-        result.error(feedback / "ledger.md", f"ID {item} exists in ledger but is absent from steps")
+        step = ledger_steps.get(item, "")
+        if gate_step is not None and step in STEP_GATES and artifact_state.get(step) != "complete":
+            # At a step gate, a plan may name future work. The ID is checked
+            # once the step that owns it produces a complete artifact.
+            result.warning(
+                feedback / "ledger.md",
+                f"ID {item} names step \"{step}\", which has no complete artifact"
+                " yet — the ID will be checked once that step exists",
+            )
+        else:
+            result.error(feedback / "ledger.md", f"ID {item} exists in ledger but is absent from steps")
     for item in sorted(input_ids - ledger_ids):
         result.error(
             feedback / "ledger.md",
@@ -1662,7 +1802,7 @@ def validate_gate_step(
     change_dir: Path | None,
 ) -> None:
     """Gate for a single step: all previous steps complete and this step complete."""
-    validate_feedback(result, feedback, final=False, change_dir=change_dir)
+    validate_feedback(result, feedback, final=False, change_dir=change_dir, gate_step=step)
     if step not in STEP_GATES:
         return
     index = STEP_GATES.index(step)

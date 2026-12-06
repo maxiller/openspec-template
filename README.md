@@ -590,17 +590,57 @@ report on Python 3.9 and 3.12. The pilot metrics are described in
 
 ## Updating the framework
 
+Two updates live under this name and they do not overlap.
+
+### The OpenSpec CLI
+
 ```sh
 openspec update
 ```
 
-The command updates the skills and does not touch `config.yaml` or
+The command updates the CLI's own built-in skills. Those live in the machine's
+global configuration, not in the project, so they are not the framework this
+repository ships. The command does not touch `config.yaml` or
 `openspec/schemas/`. After updating the CLI:
 
 1. Check the schemas: `openspec schema validate <name>`.
 2. If a fork has fallen behind, fork again and port the differences.
 3. Run `python3 scripts/verify-feedback.py --all` and
    `openspec validate --all`.
+
+### The framework inside a generated project
+
+A project created from this template holds a copy of `.agents/`, `scripts/`,
+`Makefile`, `examples/`, `docs/` and the root documents; `openspec update` never
+touches them. The skill `.agents/skills/update-framework/` moves the project from
+the release in its `VERSION` to a newer release tag of the template:
+
+- it fetches the template's tags and applies only the files that changed between
+  the two releases;
+- `openspec/config.yaml`, `openspec/changes/**`, `openspec/specs/**` and the
+  project's own skills stay untouched;
+- what is the framework's is derived from the release tree, so a file added by a
+  future release is picked up without a list to maintain;
+- a framework file the project edited locally, or one sitting at a framework path
+  untracked, stops the update instead of being overwritten;
+- it runs `make check` before the update as a baseline and stops on a red one
+  unless a human explicitly continues, which the report has to record (the
+  fallback `verify-feedback.py --all` and `openspec validate --all` is used when
+  there is no `Makefile` or the project modified it), and never reports success
+  on a red result;
+- it then delegates a **design review** to a separate `product-owner` agent: that
+  agent compares the project's own design and guidance (`openspec/config.yaml`,
+  its specs, its active changes and its design documents) with the framework state
+  the update just installed, reports drift, gaps and newly available capabilities
+  with the framework change behind each one, and changes nothing — acting on a
+  finding is a separate change; the update cannot claim completion without that
+  review or a recorded human decline, which names who declined and states that the
+  project's design was not reconciled with the new framework state;
+- a checkpoint branch `framework-checkpoint-<tag>` makes the rollback one command.
+
+Ask an agent to "update the framework", or follow
+`.agents/skills/update-framework/SKILL.md` by hand. It does not migrate the
+project's artifacts, does not update the CLI, and cannot downgrade.
 
 ## Compatibility and versions
 

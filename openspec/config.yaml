@@ -34,6 +34,7 @@ rules:
   specs:
     - At least one scenario per requirement.
     - Scenarios must be testable and free of implementation details.
+    - "State every requirement with `SHALL` or `MUST`: `openspec validate --all --strict` fails a requirement without an RFC 2119 keyword."
   design:
     - For every significant decision, state alternatives and trade-offs.
     - Describe migrations, rollback, observability, and risks.

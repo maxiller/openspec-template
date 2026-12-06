@@ -5,6 +5,60 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.10.0] - 2026-12-06
+
+### Added
+
+- **`.agents/skills/update-framework/` — a project generated from the template moves to
+  a newer framework release.** The skill reads the project's `VERSION`, takes the newer
+  release tag's tree from the template repository, merges it file by file with
+  `git merge-file` (the project's own edits are three-way merged, not overwritten),
+  refuses a release tag whose `VERSION` disagrees with it, and leaves the result for
+  review instead of committing it. `openspec update` stays the command for the CLI's own
+  machine-global skills; this skill is about the framework copy the project carries.
+- **A design review after every update, run by a separate agent.** The last step of the
+  procedure hands the updated framework and the project's `design.md`, specs and code to
+  a product-owner agent that checks the application design against the new framework
+  state. The review is read-only, and the reviewer's attestation is recorded separately
+  from the snapshot check.
+- **The spec rules demand RFC 2119 keywords.** `openspec/config.yaml` now says, where an
+  agent writes a spec, that requirements use SHALL/MUST — what
+  `openspec validate --all --strict` already required. The config-injection check now
+  compares every declared `rules` list with the `rules` array the CLI returns, so a
+  silently dropped or empty list fails instead of passing.
+
+### Fixed
+
+- **The gate validator counts table cells the way Markdown does.** A `|` inside a
+  backtick code span or an escaped `\|` is content, not a delimiter, and a row whose cell
+  count differs from its header is an error naming the file; before, a stray pipe shifted
+  every later column without a word. Three rows of the archived
+  `harden-openspec-integration` ledger had been written that way and are repaired here.
+- **An inline `x-verify-stages` declaration is enforced.** `x-verify-stages: [qa]` was
+  read as "no stages declared", which made the section optional and validated nothing;
+  the inline list and the scalar form are now parsed, so a declared stage keeps its
+  pass/skip/fail rules.
+- **A Build task whose deliverable is a feedback artifact.** A ledger Commit cell of
+  `none (artifact)` is the accepted sentinel; the rejection now names that rule instead
+  of failing generically.
+- **A ledger ID that belongs to a step which has not started.** A frame may pre-register
+  plan work: at a step gate the future ID is a warning naming it, while `--all`,
+  `--final` and archive stay strict, and an ID missing from a completed step artifact is
+  still an error.
+- **`scripts/init-project.sh` keeps piped output in order.** Stdout is line-buffered, so
+  the wrapper's `Running:` line appears before the CLI banner in CI logs.
+- **The Verify template names the active delta spec location.** While a change is active
+  its scenarios live in `openspec/changes/<change>/specs/<capability>/spec.md`; the
+  template now says that, and the post-archive `openspec/specs/` location.
+
+### Notes
+
+- The development branch carries the complete artifact history again: the
+  `product-publication` (0.8.0) and `dev-environment-bootstrap` (0.9.0) cycles survived
+  only as untracked files on the release-snapshot worktrees their threads ran in, where
+  `.gitignore` keeps `openspec/changes` and `openspec/specs` out of the tree. Their
+  archives and merged specs are restored from those worktrees.
+
 ## [0.9.0] - 2026-12-04
 
 ### Added

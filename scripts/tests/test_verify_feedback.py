@@ -1070,6 +1070,183 @@ class FeedbackValidatorTests(unittest.TestCase):
         result = self.validate_change(change_dir)
         self.assertEqual(result.errors, [])
 
+    def test_stage_rows_without_declaration_are_not_validated(self) -> None:
+        # F-9: without x-verify-stages the section is optional and not
+        # validated, so a real row (even one with an invalid verdict) must not
+        # warn or fail. The old code warned that every stage was outside the
+        # declared list.
+        change_dir = self.stages_fixture(
+            rows=[("spec", "tester", "bogus", "")], declared=None
+        )
+        result = self.validate_change(change_dir)
+        self.assertEqual(result.errors, [])
+        self.assertFalse(
+            any("Verification stages" in warning for warning in result.warnings),
+            result.warnings,
+        )
+
+    def test_inline_stage_declaration_is_enforced(self) -> None:
+        # T-011: `x-verify-stages: [qa]` is a real declaration. Treating it as
+        # absent would make the F-9 opt-in rule validate nothing, weaker than
+        # the pre-change behavior.
+        change_dir = self.stages_fixture(
+            rows=[("spec", "tester", "bogus", "")], declared=None
+        )
+        (change_dir / ".openspec.yaml").write_text(
+            "schema: spec-driven\nx-verify-stages: [qa]\n", encoding="utf-8"
+        )
+        result = self.validate_change(change_dir)
+        self.assert_error(result, 'no such stage "qa"')
+        self.assert_error(result, 'invalid verdict "bogus"')
+
+
+    # --- markdown tables (F-2) -------------------------------------------
+
+    def test_table_cells_keeps_pipe_inside_code_span(self) -> None:
+        cells = verify_feedback.table_cells(
+            "| T-001 | `usage: python3 src/wordcount.py [FILE|-]` | done |"
+        )
+        self.assertEqual(len(cells), 3)
+        self.assertEqual(cells[1], "`usage: python3 src/wordcount.py [FILE|-]`")
+
+    def test_table_cells_unescapes_escaped_pipe(self) -> None:
+        cells = verify_feedback.table_cells(r"| T-001 | a \| b | done |")
+        self.assertEqual(cells, ["T-001", "a | b", "done"])
+
+    def test_table_cells_keeps_well_formed_tables_unchanged(self) -> None:
+        cases = {
+            "| ID | Task | Owner | Status |": ["ID", "Task", "Owner", "Status"],
+            "| --- | --- | --- | --- |": ["---", "---", "---", "---"],
+            "| T-001 | Do it | dev | open |": ["T-001", "Do it", "dev", "open"],
+            "| T-002 |  | dev | open |": ["T-002", "", "dev", "open"],
+            "| T-003 | `a|b` | dev | done |": ["T-003", "`a|b`", "dev", "done"],
+        }
+        for line, expected in cases.items():
+            self.assertEqual(verify_feedback.table_cells(line), expected)
+
+    def test_row_cell_count_mismatch_is_error(self) -> None:
+        # F-2: a short row must be reported, not silently read as empty fields.
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Task | Owner | Status |",
+            "| --- | --- | --- | --- |",
+            "| T-001 | one | developer |",
+            "| T-002 | two | developer | open |",
+        ]
+        verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Tasks",
+            lines,
+            verify_feedback.TASKS_REQUIRED,
+            False,
+            primary="Task",
+        )
+        self.assert_error(result, "row has 3 cells, header has 4")
+
+    def test_pipe_in_code_span_does_not_shift_columns(self) -> None:
+        # F-2 reproducer: quoting a usage line in the Build task table made the
+        # validator read another column's value.
+        result = verify_feedback.Result()
+        lines = [
+            "| ID | Task | Owner | Status | Evidence | Commit |",
+            "| --- | --- | --- | --- | --- | --- |",
+            "| T-001 | Do it | dev | done | `usage: python3 src/wordcount.py [FILE|-]` — 1 passed | a1b2c3d |",
+        ]
+        rows = verify_feedback.validate_table(
+            result,
+            self.root / "x.md",
+            "Tasks",
+            lines,
+            verify_feedback.TASKS_REQUIRED | {"Evidence", "Commit"},
+            True,
+            primary="Task",
+        )
+        self.assertEqual(result.errors, [])
+        self.assertEqual(rows[0]["Commit"], "a1b2c3d")
+
+    # --- done-task commit rule (F-3) -------------------------------------
+
+    def test_build_rejects_artifact_sentinel_with_actionable_hint(self) -> None:
+        # F-3: the ledger accepts none (artifact), but a Build task cannot.
+        self.replace(
+            "iter-01/20-build.md",
+            "| T-002 | Implement reset token issuance | Developer | done | "
+            "`pytest tests/auth/test_reset.py` — 6 passed | `a1b2c3d` |",
+            "| T-002 | Implement reset token issuance | Developer | done | "
+            "`pytest tests/auth/test_reset.py` — 6 passed | none (artifact) |",
+        )
+        result = self.validate()
+        self.assert_error(result, "must be a SHA or a link")
+        self.assert_error(result, "feedback artifact is not a task")
+
+    # --- future-step ledger IDs (F-4) ------------------------------------
+
+    def add_ledger_row(self, change_dir: Path, step: str) -> None:
+        path = change_dir / "feedback" / "ledger.md"
+        text = path.read_text(encoding="utf-8")
+        old = (
+            "| T-005 | 1 | Add a failed-reset metric | Developer | open | learn "
+            "| Metric on the dashboard |  |  |"
+        )
+        self.assertIn(old, text)
+        path.write_text(
+            text.replace(
+                old,
+                old
+                + "\n"
+                + f"| T-900 | 1 | Planned next step | Developer | open | {step} "
+                "| Planned later |  |  |",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+    def test_step_gate_tolerates_future_step_id(self) -> None:
+        # F-4: the frame gate is where a plan is a hypothesis. A plan task in
+        # the ledger whose 10-plan.md does not exist yet is a warning.
+        change_dir = self.change_fixture()
+        for name in ("10-plan.md", "20-build.md", "30-verify.md", "40-learn.md"):
+            (change_dir / "feedback" / "iter-01" / name).unlink()
+        self.add_ledger_row(change_dir, "plan")
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(
+            result, change_dir / "feedback", "frame", change_dir
+        )
+        self.assertFalse(any("T-900" in error for error in result.errors), result.errors)
+        self.assert_warning(result, "T-900")
+        self.assert_warning(result, "will be checked once that step exists")
+
+    def test_final_rejects_future_step_id(self) -> None:
+        # F-4: --final stays strict; an ID that never appears in any step is an
+        # error regardless of its Step column.
+        change_dir = self.change_fixture()
+        self.add_ledger_row(change_dir, "plan")
+        result = self.validate_change(change_dir)
+        self.assert_error(result, "T-900 exists in ledger but is absent from steps")
+
+    def test_all_mode_rejects_future_step_id(self) -> None:
+        # F-4: --all (pre-commit/CI) uses no gate_step, so it stays strict too.
+        change_dir = self.change_fixture()
+        self.add_ledger_row(change_dir, "plan")
+        result = verify_feedback.Result()
+        verify_feedback.validate_feedback(
+            result, change_dir / "feedback", False, change_dir, lenient=True
+        )
+        self.assert_error(result, "T-900 exists in ledger but is absent from steps")
+
+    def test_completed_step_missing_ledger_id_is_error(self) -> None:
+        # F-4: an ID whose step artifact exists and is complete must appear in
+        # that artifact; the gate tolerance must not hide it.
+        change_dir = self.change_fixture()
+        self.add_ledger_row(change_dir, "frame")
+        result = verify_feedback.Result()
+        verify_feedback.validate_gate_step(
+            result, change_dir / "feedback", "frame", change_dir
+        )
+        self.assert_error(result, "T-900 exists in ledger but is absent from steps")
+
+
 
 if __name__ == "__main__":
     unittest.main()

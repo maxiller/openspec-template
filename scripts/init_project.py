@@ -283,7 +283,26 @@ def remove_template_block(gitignore: Path) -> tuple[bool, bool]:
     return True, True
 
 
+def configure_output() -> None:
+    """Line-buffer stdout so piped output keeps the script's action order.
+
+    ``print`` is block-buffered when stdout is a pipe, while the child
+    ``openspec`` process writes straight to the same pipe. Without this call the
+    banner appears before the wrapper's own ``Running:`` line in CI logs, as if
+    the script acted after the CLI. Guarded: ``reconfigure`` does not exist on
+    every stream or Python implementation, and a replaced stream may refuse it.
+    """
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is None:
+        return
+    try:
+        reconfigure(line_buffering=True)
+    except (ValueError, OSError):
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    configure_output()
     parser = argparse.ArgumentParser(
         description="Initialize a project from the OpenSpec template",
         add_help=True,
