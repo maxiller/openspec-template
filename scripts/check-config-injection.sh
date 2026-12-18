@@ -23,10 +23,14 @@ if [ ! -f "$config" ]; then
   exit 1
 fi
 
+# The interpreter and the CLI lookup are shared (scripts/lib/python.sh); a
+# missing CLI is this check's own skip, in its own words (design §7).
+. "$repo/scripts/lib/python.sh"
+
 # Static part: a plain scalar (list item or mapping value) that contains a
 # colon followed by a space is parsed as a mapping, so the whole list is
 # dropped by the CLI. This is cheap and covers rules.* and guidance alike.
-if ! python3 - "$config" <<'PY'
+if ! "$python_bin" - "$config" <<'PY'
 import re
 import sys
 
@@ -67,14 +71,7 @@ then
   exit 1
 fi
 
-openspec_bin="${OPENSPEC:-}"
-if [ -z "$openspec_bin" ]; then
-  if command -v openspec >/dev/null 2>&1; then
-    openspec_bin="openspec"
-  elif [ -x "$repo/node_modules/.bin/openspec" ]; then
-    openspec_bin="$repo/node_modules/.bin/openspec"
-  fi
-fi
+openspec_bin="$(resolve_openspec "$repo" 2>/dev/null)" || openspec_bin=""
 if [ -z "$openspec_bin" ]; then
   echo "check-config-injection: openspec CLI not found; skipping"
   exit 0
@@ -99,7 +96,7 @@ for operation in apply archive; do
     status=1
     continue
   fi
-  if ! python3 - "$operation" "$config" "$work/$operation.json" "$work/$operation.err" <<'PY'
+  if ! "$python_bin" - "$operation" "$config" "$work/$operation.json" "$work/$operation.err" <<'PY'
 import json
 import re
 import sys
@@ -190,7 +187,7 @@ for artifact in proposal specs design tasks; do
     status=1
     continue
   fi
-  if ! python3 - "$artifact" "$config" "$work/rules-$artifact.json" \
+  if ! "$python_bin" - "$artifact" "$config" "$work/rules-$artifact.json" \
       "$work/rules-$artifact.err" <<'PY'
 import json
 import sys

@@ -6,7 +6,7 @@ description: Update a project generated from this framework to a newer framework
 # Update the framework
 
 A project generated from this template carries a copy of the framework in
-`.agents/`, `scripts/`, `Makefile`, `examples/`, `docs/` and a few root files.
+`.agents/`, `scripts/`, `Makefile`, `docs/` and a few root files.
 The framework keeps changing; `openspec update` does not bring any of it — it
 manages only the OpenSpec CLI's own machine-global skills. This skill moves the
 project from the release it runs (`VERSION`) to a newer release tag of the
@@ -116,7 +116,7 @@ git show "refs/framework/tags/$target:VERSION"
 
 That must print the target's version number. If it does not, the release
 contract is broken (`main` carries one squashed commit per release and
-`scripts/release-main.sh` refuses otherwise) — stop: applying such a tag leaves
+the template's release script refuses otherwise) — stop: applying such a tag leaves
 the project claiming a version it does not run. The base tag deserves the same
 look when the project's `VERSION` and the tag disagree.
 

@@ -1,27 +1,34 @@
 .DEFAULT_GOAL := check
 
+# The product's own test command, run by `make check`. Set it once for your
+# project (or pass PRODUCT_TEST=... on the command line); empty means skipped.
+PRODUCT_TEST ?=
+
 PYTHON ?= python3
 # Resolve the CLI like a developer would: a global install first, then the
 # project's own devDependency, so `npm i -D @fission-ai/openspec` works.
 OPENSPEC ?= $(shell if command -v openspec >/dev/null 2>&1; then echo openspec; \
 	elif [ -x node_modules/.bin/openspec ]; then echo ./node_modules/.bin/openspec; fi)
 
-.PHONY: check test example report openspec hooks verify smoke config-check archive-check release publish bootstrap
+.PHONY: check product-test report openspec hooks verify smoke config-check archive-check publish bootstrap
 
-# One command to run every repository check.
-check: test example report openspec verify config-check smoke archive-check
+# One command to run every project check: the process (feedback gates, archived
+# cycles, OpenSpec strict validation, config injection, gate smoke) and the
+# product's tests.
+check: verify archive-check openspec config-check smoke product-test
 
-# Unit tests for the validator and the metrics report.
-test:
-	$(PYTHON) -m unittest discover -s scripts/tests -v
+# The product's tests: PRODUCT_TEST above, or skipped with a note.
+product-test:
+ifneq ($(strip $(PRODUCT_TEST)),)
+	@echo "product tests: $(PRODUCT_TEST)"
+	$(PRODUCT_TEST)
+else
+	@echo "product tests: skipped (set PRODUCT_TEST in Makefile)"
+endif
 
-# Validate the reference feedback cycle in strict (pre-archive) mode.
-example:
-	$(PYTHON) scripts/verify-feedback.py --path examples/feedback --final
-
-# Print the feedback metric report for the reference cycle (baseline).
+# Feedback-loop metrics over every cycle, the archive included.
 report:
-	$(PYTHON) scripts/feedback-report.py --path examples/feedback
+	$(PYTHON) scripts/feedback-report.py --all --include-archive
 
 # Validate every active change (non-final); same check as CI and pre-commit.
 verify:
@@ -43,13 +50,9 @@ config-check:
 archive-check:
 	$(PYTHON) scripts/verify-feedback.py --archived-only
 
-# Release to main: one squashed commit, checked first. See scripts/release-main.sh.
-release:
-	sh scripts/release-main.sh $(ARGS)
-
 # Publish the product to its own repository: opt-in via publish.yaml, one commit
 # plus one tag in one atomic push. `check` never touches it.
-# See scripts/publish_product.py and README.md "Release".
+# See scripts/publish_product.py and README.md "Publish the product".
 publish:
 	sh scripts/publish-product.sh $(ARGS)
 
@@ -85,3 +88,8 @@ openspec:
 	fi; \
 	$$bin validate --all --strict; \
 	$$bin doctor
+
+# The template's own repository adds its development targets (framework unit
+# tests, the reference cycle, release) through this optional include; a project
+# created from the template has no such file, so it is a no-op there.
+-include dev.mk

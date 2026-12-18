@@ -54,10 +54,42 @@ product-owner):
 If the idea is not yet agreed, there are no steps 1–4: first the discussion and the
 acceptance criteria, then intake. Do not start with `design.md` or with code.
 
+## Cycle size: trivial, lite, full
+
+A change declares its cycle in `.openspec.yaml` as `x-cycle: trivial | lite |
+full`; absent means `full` (every existing change and archive keeps today's
+rules). The validator computes the **minimum** and fails every gate when the
+declared mode is lower, naming the signal and the required mode; a higher mode is
+always allowed.
+
+| Signal | Minimum |
+| --- | --- |
+| `specs/` adds a capability absent from `openspec/specs/` | `full` |
+| a `## MODIFIED`, `## REMOVED` or `## RENAMED Requirements` section | `full` |
+| a cited commit (ledger or `20-build.md` `Commit`) touches a sensitive path | `full` |
+| only `## ADDED Requirements` in existing capabilities | `lite` |
+| no spec delta (`skip_specs: true`) | `trivial` |
+
+Sensitive paths come from `x-sensitive-paths:` in `openspec/config.yaml`;
+without the key: `scripts/`, `.githooks/`, `.github/`, `.agents/`,
+`openspec/config.yaml`, `Makefile`. The path signal applies from Build on, once
+commits are cited.
+
+- `trivial` is the waiver path (`feedback/waiver.md` is still required).
+- `lite`: `iter-NN/10-brief.md` (step `brief`, role `product-owner+developer`,
+  one context; sections Problem, Acceptance Criteria, Approach, Test Plan, Handoff
+  to Build, Step Gate) replaces `00-frame.md` + `10-plan.md`; `design.md` is not
+  required. Then `20-build.md` and an independent `30-verify.md` as in full, and
+  a short `40-learn.md` with only Acceptance, Input for Next Cycle, Step Gate.
+  `--gate frame`, `--gate plan` and `--gate brief` all check the brief.
+- `full`: the five steps below.
+
 ## Where to write
 
-- `openspec/changes/<change>/feedback/`. Feedback is tied to the change; there is
-  no separate project-level path.
+- `openspec/changes/<change>/feedback/`. Feedback is tied to the change.
+- `openspec/backlog.md` is the one project-level path: the backlog of items
+  carried out of archived changes. A new project has none until the first carry
+  creates it from `templates/backlog.md`.
 
 Do not overwrite previous iterations. When resuming, read `ledger.md` and the last
 step artifact, then continue from the unfinished step.
@@ -85,15 +117,18 @@ next to this file.
    and `status: complete`.
 2. **The register is updated at every step.** New tasks, decisions, and risks are
    added to `ledger.md`; existing ones change status but are not deleted.
-3. **Every artifact has three tables:** tasks, decisions, risks. If there are no
-   items, leave the table with an explicit "none" entry in the descriptive column
-   (`Task`/`Decision`/`Risk`); the validator recognizes such a row and does not
-   require an ID for it.
+3. **Tables live in the ledger.** Tasks, decisions, and risks are tables in
+   `ledger.md` only. A step artifact names the IDs it added or changed on one
+   line, `Changed IDs: T-002, D-003`; only `20-build.md` keeps a Tasks table
+   (per-task evidence and commit). Older artifacts with their own tables still
+   validate: a table that is present is checked, and an explicit "none" row in
+   the descriptive column (`Task`/`Decision`/`Risk`) needs no ID.
 4. **The next step must account for the previous one.** In the "Inputs Consumed"
    section, list the IDs from `ledger.md` and from the previous artifact and state
    how each is addressed: done, carried over, closed, superseded.
 5. **Nothing is deleted.** A decision is marked `superseded`, a risk `closed` or
-   `accepted`, a task `done`, `deferred`, or `cancelled`.
+   `accepted`, a task `done`, `deferred`, `cancelled`, or `accepted` (with a
+   `D-###`/`R-###` link in its row).
 6. **A step does not start without a gate.** The previous step must be `complete`.
    The exception is an explicit waiver of the gate, recorded as a `D-###` decision.
 7. **Open items are not lost.** Every open item from the previous step is either
@@ -114,7 +149,10 @@ next to this file.
     in the verify traceability; the criterion text is also accepted, but an ID is
     more robust to rewording. Each criterion names its spec scenario.
 13. **The step gate is closed.** With `status: complete`, all "Step Gate" checkboxes
-    are ticked, and before archiving all "Acceptance Criteria" checkboxes are too.
+    are ticked. Before archiving every acceptance criterion is accepted: listed as
+    `AC-n: accepted` in the "Acceptance" section of `40-learn.md` (preferred: the
+    frame stays untouched after verify, so freshness is not broken), or ticked in
+    the frame (older cycles).
 14. **Open items are not lost before archiving.** Before `--final`, every open task
     or risk is either closed by a status change or carried over into
     `40-learn.md`.
@@ -126,7 +164,10 @@ next to this file.
     `updated` (ISO 8601, for example `2026-11-29T14:00Z`) records the time of the
     artifact's last edit. If frame/plan/build is updated after a completed
     `30-verify.md`, the verify gate and the archive check fail: rerun verify on the
-    current state. The field is optional — older cycles only get a warning.
+    current state (or re-confirm the AC, see Verify). The field is optional —
+    older cycles only get a warning. In an
+    active change, `updated` later than now + 10 minutes is an error naming the
+    file and the value: a future timestamp would make a stale verify look fresh.
 17. **Verification stages are opt-in.** A change may declare `x-verify-stages` in
     `.openspec.yaml` (`spec`, `code`, `security`, `qa`). Then `30-verify.md` must
     have a "Verification stages" section with a verdict for each stage: `pass` with
@@ -146,18 +187,10 @@ next to this file.
 
 ### Gates
 
-The previous step's gate is mandatory for the next one. All commands are part of
-`scripts/verify-feedback.py`; `archive` equals `--final`.
-
-| Gate | Command |
-| --- | --- |
-| Frame | `verify-feedback.py --change <c> --gate frame` |
-| Plan | `verify-feedback.py --change <c> --gate plan` |
-| Build | `verify-feedback.py --change <c> --gate build` |
-| Verify | `verify-feedback.py --change <c> --gate verify` |
-| Learn | `verify-feedback.py --change <c> --gate learn` |
-| Apply | `verify-feedback.py --change <c> --gate apply` |
-| Archive | `verify-feedback.py --change <c> --gate archive` (== `--final`) |
+The previous step's gate is mandatory for the next one:
+`python3 scripts/verify-feedback.py --change <c> --gate <step>`, where `<step>` is
+`frame`, `plan`, `build`, `verify`, `learn`, `apply` (before Build), or `archive`
+(equal to `--final`).
 
 ### Frame
 
@@ -205,7 +238,21 @@ Build history.
 
 Before finishing the verification, update `updated` in `30-verify.md` and make sure
 the latest versions of frame/plan/build were verified (the gate compares
-timestamps). If the change declared `x-verify-stages`, fill in the "Verification
+timestamps).
+
+**At most two verify passes per iteration.** Record the pass number in the
+frontmatter `pass: N` (absent = 1). A third completed pass fails the verify gate
+unless a `## Residue` section lists the remaining IDs, each `accepted` in
+`ledger.md` or carried in `40-learn.md`. Stop looping; accept or carry.
+
+**Scoped re-verify.** Editing `ledger.md`, `40-learn.md`, or docs never stales
+verify (they carry no `updated`). When `00-frame.md`, `10-plan.md`, or
+`10-brief.md` is edited after a completed verify, a full re-run is not needed:
+set `reconfirmed: <ISO time>` in `30-verify.md` (not older than the edit) and add a
+`## Re-confirmation` section naming every `AC-n`. It does not count as a pass.
+`20-build.md` newer than verify always requires a real re-verify.
+
+If the change declared `x-verify-stages`, fill in the "Verification
 stages" section: skipping a stage is an error, `skip` requires a reason, `fail` is a
 blocker.
 
@@ -216,6 +263,12 @@ not, and which decisions to keep or revert. Formulate the input for the next cyc
 new tasks, risks, hypotheses. Update the proposal/backlog or archive the change if
 the goal is met.
 
+Items carried out of a change that is about to be archived go to the project
+backlog `openspec/backlog.md` (template `templates/backlog.md`): one row
+`BL-### | Source | Item | Status`. The archived ledger is never edited; a later
+change cites `BL-###` in "Inputs Consumed", and the validator accepts only ids
+present in the backlog (an absent file means no ids).
+
 ## Formats
 
 - IDs: `T-001` tasks, `D-001` decisions, `R-001` risks. Numbering spans the whole
@@ -223,7 +276,9 @@ the goal is met.
 - `updated`: ISO 8601 (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM[:SS]Z`, the `±HH:MM` offset
   is allowed). Update it on every artifact edit: otherwise the gate cannot tell a
   current verification from a stale one.
-- Task statuses: `open`, `in_progress`, `done`, `deferred`, `cancelled`.
+- Task statuses: `open`, `in_progress`, `done`, `deferred`, `cancelled`,
+  `accepted`. `accepted` means deliberately not done: it is closed only when its
+  ledger row names the `D-###` or `R-###` that accepts it (`--final` checks).
 - Decision statuses: `proposed`, `accepted`, `superseded`.
 - Risk statuses: `open`, `mitigated`, `accepted`, `closed`.
 - Every entry carries the owner, the iteration, the step where it arose, and the
@@ -261,14 +316,131 @@ the goal is met.
    cp .agents/skills/feedback-loop/templates/00-frame.md openspec/changes/<change>/feedback/iter-01/00-frame.md
    ```
 4. Read the inputs and `ledger.md`. Fill in the "Inputs Consumed" section with IDs.
-5. Fill in the tasks, decisions, and risks, update `ledger.md` and the step log.
+5. Add or change tasks, decisions, and risks in `ledger.md` (and its step log);
+   name them on the artifact's `Changed IDs:` line.
 6. Set `status: complete` only after passing the gate.
-7. Hand the next step a short summary: what to account for, what is open, what
-   blocks.
-8. Before archiving, run:
+7. Hand the next step the handoff digest (below).
+8. To see what the process cost, run `python3 scripts/feedback-report.py --all
+   --include-archive`: per change it shows artifact lines (`feedback/**`,
+   proposal, design, tasks, specs), code lines (added + deleted in the cited
+   commits, outside the change directory), their ratio, and the verify passes;
+   an unknown input is `n/a`.
+9. Before archiving, run:
    ```sh
    python3 scripts/verify-feedback.py --change <change> --final
    ```
+
+## Handoff digest
+
+What a step hands to the next one (and what a subagent prompt carries), at most
+10 lines:
+
+- **Open IDs:** the ledger IDs still `open`/`in_progress` the next step must
+  account for (and any `BL-###` taken from the backlog).
+- **AC:** the `AC-n` the next step touches.
+- **Read:** file paths — `proposal.md`, `specs/…`, `design.md`, the previous
+  artifact, `ledger.md`.
+- **Gate:** `python3 scripts/verify-feedback.py --change <c> --gate <step>`.
+- **Blockers:** what stops the next step, or "none".
+
+## Enforced rules
+
+Every validator error starts with its code, e.g. `[FB-012]`. A test keeps this
+table and the codes in `scripts/verify-feedback.py` identical.
+
+| Code | Rule |
+| --- | --- |
+| FB-001 | `updated` is ISO 8601 (`2026-11-29T14:00Z`) |
+| FB-002 | `updated` is not later than now + 10 min (active changes) |
+| FB-003 | `x-cycle` is `trivial`, `lite` or `full` |
+| FB-004 | `x-cycle: trivial` needs `feedback/waiver.md` |
+| FB-005 | `x-cycle` is not below the computed minimum (see Cycle size) |
+| FB-006 | `x-verify-stages` lists only `spec`, `code`, `security`, `qa` |
+| FB-007 | a completed verify is not older than frame/plan/brief/build (or re-confirmed, not build) |
+| FB-008 | `pass:` in `30-verify.md` is a positive integer |
+| FB-009 | a third verify pass needs a `## Residue` section |
+| FB-010 | each residue ID is `accepted` in the ledger or carried in `40-learn.md` |
+| FB-011 | frame (or brief) has acceptance criteria |
+| FB-012 | every AC is traced in verify |
+| FB-013 | a table row has as many cells as its header (escape `\|`) |
+| FB-014 | a required table exists in its section |
+| FB-015 | a table has its required columns |
+| FB-016 | a required cell of a real row is not empty |
+| FB-017 | a row with an ID has a description (strict) |
+| FB-018 | a required table has at least one row or an explicit "none" row |
+| FB-019 | a step-table status is in the allowed set |
+| FB-020 | a stage verdict is `pass`, `skip` or `fail` |
+| FB-021 | a `fail` stage verdict is a blocker |
+| FB-022 | a `skip` stage verdict has a substantive reason |
+| FB-023 | a `pass` stage verdict has evidence |
+| FB-024 | a stage appears once |
+| FB-025 | every declared stage has a row (strict) |
+| FB-026 | a step artifact has YAML frontmatter |
+| FB-027 | `status` is `draft`, `in_progress`, `complete` or `blocked` |
+| FB-028 | `role` matches the step |
+| FB-029 | `step` matches the file |
+| FB-030 | `iteration` is set (final) |
+| FB-031 | `iteration` matches the `iter-NN` directory |
+| FB-032 | `change` is set |
+| FB-033 | `change` matches the change directory |
+| FB-034 | every mandatory section of the step is present |
+| FB-035 | declared stages need a "Verification stages" section |
+| FB-036 | `20-build.md` has `author` |
+| FB-037 | build has a Tasks table |
+| FB-038 | build Tasks has `Evidence` and `Commit` columns |
+| FB-039 | a done build task has substantive evidence |
+| FB-040 | a done build task has a commit |
+| FB-041 | a commit is a SHA or a PR/commit link |
+| FB-042 | a completed verify has `independent: true` |
+| FB-043 | a completed verify has `verifier` |
+| FB-044 | the independence checkbox is ticked |
+| FB-045 | how independence is ensured is described |
+| FB-046 | `status: complete` needs every Step Gate box ticked |
+| FB-047 | before archiving every AC is ticked or listed `AC-n: accepted` in `40-learn.md` |
+| FB-048 | `ledger.md` exists |
+| FB-049 | the ledger has Tasks, Decisions, Risks sections |
+| FB-050 | a ledger row has a valid ID |
+| FB-051 | a ledger ID is unique |
+| FB-052 | a ledger status is in the allowed set |
+| FB-053 | an `accepted` task names a `D-###`/`R-###` in its row (final) |
+| FB-054 | waiver: owner, date, reason, decision are filled |
+| FB-055 | waiver: date is `YYYY-MM-DD` |
+| FB-056 | waiver: reason is substantive |
+| FB-057 | waiver: decision is a `D-###` |
+| FB-058 | waiver: `status: accepted` |
+| FB-059 | waiver: `behavior_change: false` |
+| FB-060 | waiver: no changed `specs/` |
+| FB-061 | waiver: `skip_specs: true` in `.openspec.yaml` |
+| FB-062 | waiver: its decision is in the ledger |
+| FB-063 | waiver: its decision is `accepted` in the ledger |
+| FB-064 | waiver: no step artifacts |
+| FB-065 | closed tasks in `tasks.md` need `feedback/` (process bypassed) |
+| FB-066 | `feedback/` exists |
+| FB-067 | `feedback/` has an `iter-NN` iteration |
+| FB-068 | a mandatory step artifact exists (first step always; all at final) |
+| FB-069 | a completed non-first step cites an ID in "Inputs Consumed" |
+| FB-070 | the verifier is not the Build author without a separate context |
+| FB-071 | the verifier is not the Plan/brief author without a separate context |
+| FB-072 | a step is not complete before the previous one |
+| FB-073 | at final every step is complete |
+| FB-074 | every step ID is in the ledger |
+| FB-075 | every ledger ID appears in a step (table or `Changed IDs:` line) |
+| FB-076 | an "Inputs Consumed" T/D/R ID is in the ledger |
+| FB-077 | an "Inputs Consumed" `BL-###` is in `openspec/backlog.md` |
+| FB-078 | a traced spec scenario exists in the change's `specs/` |
+| FB-079 | at final an open task/risk is closed or carried in `40-learn.md` |
+| FB-080 | closed `tasks.md` items need a Build artifact |
+| FB-081 | at final `tasks.md` has no open items |
+| FB-082 | `store:` in the config is not supported |
+| FB-083 | apply needs `feedback/` |
+| FB-084 | apply needs a substantive `proposal.md` |
+| FB-085 | apply needs a spec delta or `skip_specs: true` |
+| FB-086 | apply needs `tasks.md` with at least one item |
+| FB-087 | `--gate brief` applies to `x-cycle: lite` only |
+| FB-088 | the gated step artifact exists |
+| FB-089 | the gated step is complete |
+| FB-090 | the full plan gate needs `design.md` |
+| FB-091 | `x-cycle: lite` cites only commits resolvable in this clone (fail closed) |
 
 ## Quality rules
 

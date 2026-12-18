@@ -8,9 +8,13 @@
 #   sh scripts/archive-change.sh <change>
 #
 # Steps:
+#   0. plan the Purpose of every capability the change adds (its first ADDED
+#      requirement); refuse before anything else when one has none;
 #   1. --gate archive (== --final) on the change;
 #   2. openspec archive <change> -y;
-#   3. --archived-only: the produced archive must itself be a valid cycle.
+#   3. --archived-only: the produced archive must itself be a valid cycle;
+#   4. fill the planned Purpose, then `openspec validate --all --strict`: a
+#      failure exits non-zero and names the failing spec.
 set -eu
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,24 +26,28 @@ if [ "$#" -ne 1 ]; then
 fi
 change="$1"
 
-openspec_bin="${OPENSPEC:-}"
-if [ -z "$openspec_bin" ]; then
-  if command -v openspec >/dev/null 2>&1; then
-    openspec_bin="openspec"
-  elif [ -x node_modules/.bin/openspec ]; then
-    openspec_bin="$repo/node_modules/.bin/openspec"
-  fi
-fi
+# The interpreter and the CLI lookup are shared (scripts/lib/python.sh); a
+# missing CLI is this wrapper's own refusal, in its own words (design §7).
+. "$repo/scripts/lib/python.sh"
+
+openspec_bin="$(resolve_openspec "$repo" 2>/dev/null)" || openspec_bin=""
 if [ -z "$openspec_bin" ]; then
   echo "error: openspec CLI not found; archiving requires it." >&2
   echo "       install it globally or add it as a devDependency." >&2
   exit 1
 fi
 
-python3 scripts/verify-feedback.py --change "$change" --gate archive
+plan="$(mktemp)"
+trap 'rm -f "$plan"' EXIT
+"$python_bin" scripts/_internal.py purpose-plan --change "$change" --out "$plan"
+
+"$python_bin" scripts/verify-feedback.py --change "$change" --gate archive
 
 "$openspec_bin" archive "$change" -y
 
-python3 scripts/verify-feedback.py --archived-only
+"$python_bin" scripts/verify-feedback.py --archived-only
+
+"$python_bin" scripts/_internal.py purpose-fill --plan "$plan"
+OPENSPEC="$openspec_bin" "$python_bin" scripts/_internal.py strict-specs
 
 echo "archived: $change"

@@ -27,6 +27,8 @@ Usage:
 Flags consumed here (the rest is passed to ``openspec init``):
     --keep-ignored            keep specs/changes ignored on purpose
     --no-hooks                do not install the feedback-loop pre-commit hook
+    --product-test CMD        the product's test command for ``make check``
+                              (writes ``PRODUCT_TEST ?= CMD`` in the Makefile)
     --skills-scope {auto,project,global}
                               force the ``skillsScope`` setting in config.yaml
                               (``auto`` derives it from ``--scope project``)
@@ -283,6 +285,46 @@ def remove_template_block(gitignore: Path) -> tuple[bool, bool]:
     return True, True
 
 
+PRODUCT_TEST_RE = re.compile(r"^PRODUCT_TEST \?=.*$", re.MULTILINE)
+README_STUB = """# {name}
+
+A project built with OpenSpec and the feedback-loop framework.
+
+- Process: see `AGENTS.md` (the entry point for people and agents).
+- Checks: `make check` (feedback gates, OpenSpec validation, product tests;
+  set `PRODUCT_TEST` in `Makefile`).
+- Commit rules: `CONTRIBUTING.md`.
+"""
+
+
+def write_product_test(makefile: Path, command: str) -> bool:
+    """Set ``PRODUCT_TEST ?= <command>`` in the Makefile; False when absent."""
+    if not makefile.is_file():
+        return False
+    text = makefile.read_text(encoding="utf-8")
+    if not PRODUCT_TEST_RE.search(text):
+        return False
+    line = f"PRODUCT_TEST ?= {command}".rstrip()
+    write_atomic(makefile, PRODUCT_TEST_RE.sub(lambda _: line, text, count=1))
+    return True
+
+
+def write_readme_stub(name: str) -> list[str]:
+    """Replace the template's landing page with the project's own README.
+
+    The landing page tells a user how to create a project from the template;
+    in the project it is noise. Only the fresh clone is rewritten, so a repeat
+    run never touches a README the project has written.
+    """
+    write_atomic(Path("README.md"), README_STUB.format(name=name))
+    changed = ["README.md"]
+    translation = Path("README.ru.md")
+    if translation.is_file():
+        translation.unlink()
+        changed.append("README.ru.md (removed)")
+    return changed
+
+
 def configure_output() -> None:
     """Line-buffer stdout so piped output keeps the script's action order.
 
@@ -325,6 +367,11 @@ def main(argv: list[str] | None = None) -> int:
             "keep the template's own specs and archived cycles; by default a "
             "generated project starts with an empty openspec/ tree"
         ),
+    )
+    parser.add_argument(
+        "--product-test",
+        metavar="CMD",
+        help="the product's test command, run by `make check`",
     )
     known, passthrough = parser.parse_known_args(argv)
 
@@ -453,6 +500,20 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
+
+    # The landing page belongs to the template repository, not to the project.
+    if fresh_clone:
+        changed = write_readme_stub(Path.cwd().name)
+        print("Wrote the project README stub: " + ", ".join(changed))
+
+    if known.product_test is not None:
+        if not write_product_test(Path("Makefile"), known.product_test):
+            print(
+                "error: --product-test needs a `PRODUCT_TEST ?=` line in Makefile",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Set PRODUCT_TEST ?= {known.product_test} in Makefile.")
 
     # P0: guarantee the post-condition instead of silently skipping it.
     if not known.keep_ignored:

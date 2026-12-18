@@ -30,17 +30,36 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
+# The shared primitives are imported by putting this script's own directory on
+# ``sys.path`` (D-008), so both ``python3 scripts/publish_product.py`` and a
+# ``spec_from_file_location`` load in a test fixture find them.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _primitives import (  # noqa: E402  (the path entry must come first)
+    CHANGELOG_PATH,
+    VERSION_PATH,
+    Refusal,
+    blob_at,
+    changelog_section,
+    git,
+    make_say,
+    pass_through,
+    push_atomic,
+    report_refusal,
+    require_clean_tree,
+    require_git_floor,
+    require_tag_free,
+    require_version_matches_changelog,
+)
+
 MANIFEST = "publish.yaml"
 PRODUCT_BRANCH = "main"
 PRODUCT_BRANCH_REF = "refs/heads/" + PRODUCT_BRANCH
-VERSION_PATH = "VERSION"
-CHANGELOG_PATH = "CHANGELOG.md"
 # The canonical empty tree, so a first publication has something to diff against.
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -85,7 +104,6 @@ push. A project without publish.yaml does not publish a product.
 """
 
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
-SECTION_RE = re.compile(r"^## \[([0-9][0-9.]*)\]", re.MULTILINE)
 KEY_VALUE_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$")
 LIST_ITEM_RE = re.compile(r"^-[ \t]+\S")
 INLINE_COMMENT_RE = re.compile(r"\s+#")
@@ -103,41 +121,7 @@ REMOTE_SCP_RE = re.compile(r"^(?:[^@/\s]+@)?([^@/:\s]+):(?!//)(.+)$")
 DEFAULT_PORTS = {"https": "443", "http": "80", "ssh": "22"}
 
 
-class Refusal(Exception):
-    """A refusal: the named condition, the remedy, and the exit code."""
-
-    def __init__(self, condition: str, remedy: str, code: int = 1) -> None:
-        super().__init__(condition)
-        self.condition = condition
-        self.remedy = remedy
-        self.code = code
-
-
-def git(
-    *args: str,
-    env: dict[str, str] | None = None,
-    stdin_text: str | None = None,
-) -> subprocess.CompletedProcess:
-    """Run git with an argv list -- never through a shell (D-018)."""
-    return subprocess.run(
-        ["git", *args],
-        input=stdin_text,
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-    )
-
-
-def say(message: str) -> None:
-    print(f"publish-product: {message}")
-
-
-def pass_through(result: subprocess.CompletedProcess) -> None:
-    """Show git's own stderr unchanged; it is where git explains a refusal."""
-    text = (result.stderr or "").strip()
-    if text:
-        print(text, file=sys.stderr)
+say = make_say("publish-product")
 
 
 def parse_arguments(argv: list[str]) -> tuple[bool, bool]:
@@ -181,7 +165,7 @@ def read_manifest() -> tuple[dict[str, str], dict[str, int]]:
         raise Refusal(
             f"no publication manifest at {MANIFEST}",
             "this project is in single-repository mode and does not publish a "
-            'product; see README.md "Release"',
+            'product; see README.md "Publish the product"',
         )
 
     values: dict[str, str] = {}
@@ -195,7 +179,7 @@ def read_manifest() -> tuple[dict[str, str], dict[str, int]]:
             raise Refusal(
                 f"{MANIFEST} line {number}: list items are not supported; "
                 "every field is a single value",
-                'write the field as "key: value"; see examples/product-publication/publish.yaml',
+                'write the field as "key: value"; see docs/publish.example.yaml',
             )
         match = KEY_VALUE_RE.match(raw)
         if not match:
@@ -226,7 +210,7 @@ def read_manifest() -> tuple[dict[str, str], dict[str, int]]:
             raise Refusal(
                 f'{MANIFEST}: "{field}" is required',
                 f'add "{field}: <value>" to {MANIFEST}; see '
-                "examples/product-publication/publish.yaml",
+                "docs/publish.example.yaml",
             )
         if not values[field]:
             raise Refusal(
@@ -496,8 +480,6 @@ def _split_port(host: str) -> str:
             rest = host[end + 1:]
             if rest.startswith(":") and rest[1:].isdigit():
                 return host[: end + 1]
-            if rest == "":
-                return host
             return host
     name, separator, port = host.rpartition(":")
     if separator and port.isdigit():
@@ -781,22 +763,6 @@ def check_remote_safety(value: str, allow_local: bool = False) -> None:
     raise Refusal("the product remote is a remote of the development repository", remedy)
 
 
-def require_clean_tree() -> None:
-    """Guard 8: a dirty tree would make the manifest disagree with HEAD."""
-    status = git("status", "--porcelain")
-    if status.returncode != 0:
-        raise Refusal(
-            "cannot read the working tree state",
-            "run `git status` to see what git reports, then run the command again",
-        )
-    listing = status.stdout.rstrip("\n")
-    if listing:
-        raise Refusal(
-            "the working tree is dirty; commit or discard the changes:\n" + listing,
-            "commit the changes or discard them, then run again",
-        )
-
-
 def content_problem(path: str) -> str | None:
     """Why the published ``path`` is development content, or ``None`` (D-019)."""
     parts = path.split("/")
@@ -869,30 +835,6 @@ def build_tree(plan: Plan) -> tuple[str, list[str]]:
     return tree, sorted(files)
 
 
-def blob_at(tree: str, path: str) -> str | None:
-    result = git("cat-file", "blob", f"{tree}:{path}")
-    if result.returncode != 0:
-        return None
-    return result.stdout
-
-
-def top_section_version(text: str) -> str | None:
-    match = SECTION_RE.search(text)
-    return match.group(1) if match else None
-
-
-def changelog_section(tree: str, version: str) -> str:
-    text = blob_at(tree, CHANGELOG_PATH)
-    if text is None:
-        return ""
-    pattern = re.compile(
-        r"^## \[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^## \[|\Z)",
-        re.M | re.S,
-    )
-    match = pattern.search(text)
-    return match.group(1).strip() if match else ""
-
-
 def read_product_version(tree: str) -> str:
     """Guard 10: the version and the CHANGELOG come from the built tree (AC-9)."""
     raw = blob_at(tree, VERSION_PATH)
@@ -915,14 +857,7 @@ def read_product_version(tree: str) -> str:
             "the product must carry its own CHANGELOG.md; add it to the product "
             "directory and commit it",
         )
-    top = top_section_version(changelog)
-    if top != version:
-        raise Refusal(
-            f"the product VERSION ({version}) does not match the top "
-            f"{CHANGELOG_PATH} section ({top or 'none'})",
-            f"add a '## [{version}]' section at the top of the product "
-            f"{CHANGELOG_PATH}, or fix {VERSION_PATH}",
-        )
+    require_version_matches_changelog(version, changelog)
     return version
 
 
@@ -974,16 +909,28 @@ class ProductRemote:
         tag = f"v{version}"
         head = heads.get(PRODUCT_BRANCH, "")
         if tag in tags:
-            raise Refusal(
-                f"tag {tag} already exists on the product remote",
-                f"bump the product VERSION above {version}, or delete the tag if it "
-                f"is wrong; the remote {PRODUCT_BRANCH} is at {head or 'nothing yet'}",
+            require_tag_free(
+                tag,
+                where="on the product remote",
+                remedy=f"bump the product VERSION above {version}, or delete the "
+                f"tag if it is wrong; the remote {PRODUCT_BRANCH} is at "
+                f"{head or 'nothing yet'}",
             )
         if not head:
             self.head = ""
             return
 
-        fetched = git("fetch", "--no-tags", self.value, PRODUCT_BRANCH)
+        # T-007: a read of the product remote leaves no trace in the
+        # development repository. The head sha is already known from the
+        # listing, so the fetch only brings the objects in -- no fetched-branch
+        # record -- and the message is read from the object itself.
+        fetched = git(
+            "fetch",
+            "--no-tags",
+            "--no-write-fetch-head",
+            self.value,
+            PRODUCT_BRANCH,
+        )
         if fetched.returncode != 0:
             pass_through(fetched)
             raise Refusal(
@@ -992,26 +939,27 @@ class ProductRemote:
                 "the credentials, the network and that the remote still serves "
                 f"{PRODUCT_BRANCH}; nothing was published",
             )
-        resolved = git("rev-parse", "--verify", "FETCH_HEAD")
-        got = resolved.stdout.strip()
-        if resolved.returncode != 0 or got != head:
+        # The listed object standing in for the FETCH_HEAD comparison: it is
+        # absent when the branch moved between the listing and the fetch.
+        present = git("cat-file", "-e", f"{head}^{{commit}}")
+        if present.returncode != 0:
             raise Refusal(
                 "the product remote changed while it was being read; re-run",
                 "the remote moved between two reads in the same run; nothing was "
                 "published, so running again is safe",
             )
 
-        message = git("log", "-1", "--format=%B", got).stdout
+        message = git("log", "-1", "--format=%B", head).stdout
         if not any(line.startswith("Product-Release:") for line in message.splitlines()):
             raise Refusal(
-                f"the product remote {PRODUCT_BRANCH} is at {got}, which is not a "
+                f"the product remote {PRODUCT_BRANCH} is at {head}, which is not a "
                 "product release of this project",
                 f"product version {version} will not be published on top of a "
                 "foreign commit: the product repository changed outside this "
                 'project; inspect it, and reset it to the previous release if the '
-                'change was not intended (see README.md "Release")',
+                'change was not intended (see README.md "Publish the product")',
             )
-        self.head = got
+        self.head = head
 
 
 def commit_message(tree: str, version: str) -> str:
@@ -1083,31 +1031,12 @@ def publish(plan: Plan, tree: str, version: str, remote: ProductRemote) -> None:
     tag_object = create_tag_object(commit, version)
 
     say("pushing 1 commit + 1 tag atomically")
-    pushed = git(
-        "push",
-        "--atomic",
-        f"--force-with-lease={PRODUCT_BRANCH}:{remote.head}",
+    push_atomic(
         plan.remote,
-        f"{commit}:{PRODUCT_BRANCH_REF}",
-        f"{tag_object}:refs/tags/{tag}",
+        [f"{commit}:{PRODUCT_BRANCH_REF}", f"{tag_object}:refs/tags/{tag}"],
+        lease=f"{PRODUCT_BRANCH}:{remote.head}",
+        recheck="the product remote",
     )
-    if pushed.returncode != 0:
-        detail = (pushed.stderr or "") + (pushed.stdout or "")
-        pass_through(pushed)
-        if "does not support --atomic" in detail:
-            raise Refusal(
-                "the product remote does not support atomic push; branch and tag "
-                "cannot be published together",
-                "publish to a server whose git supports atomic push (git 2.4+ on "
-                "both ends); nothing was published by this run",
-            )
-        raise Refusal(
-            "the atomic push failed; nothing was published (branch and tag are "
-            "updated together or not at all)",
-            "re-read the product remote before retrying: it may have moved while "
-            "this run was building, for example when another publisher pushed first "
-            "-- rerun --dry-run to see the state, then publish again",
-        )
 
     say(f"{PRODUCT_BRANCH} = {commit}")
     say(f"tag {tag}")
@@ -1143,6 +1072,9 @@ def main(argv: list[str]) -> int:
         if want_help:
             print(USAGE, end="")
             return 0
+        # Before the first git call and before the manifest is read: a git below
+        # the floor would fail later, after the tree was built.
+        require_git_floor()
         os.chdir(repository_root())
         manifest, lines = read_manifest()
         plan = plan_publication(manifest, lines)
@@ -1158,10 +1090,7 @@ def main(argv: list[str]) -> int:
         publish(plan, tree, version, remote)
         return 0
     except Refusal as refusal:
-        print(f"error: {refusal.condition}", file=sys.stderr)
-        for line in refusal.remedy.splitlines():
-            print(f"  {line}", file=sys.stderr)
-        return refusal.code
+        return report_refusal(refusal)
 
 
 if __name__ == "__main__":

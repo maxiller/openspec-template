@@ -7,7 +7,7 @@ self-verification, waiver rate and time-to-verify.
 
 Usage:
     python3 scripts/feedback-report.py --all [--root .] [--include-archive]
-    python3 scripts/feedback-report.py --path examples/feedback
+    python3 scripts/feedback-report.py --path openspec/changes/<change>/feedback
     python3 scripts/feedback-report.py --all --json
 
 Exit code 0 unless the report itself cannot run. Metric findings are data,
@@ -19,6 +19,8 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -57,84 +59,6 @@ def step_status(path: Path) -> str:
     return vf.parse_frontmatter(path.read_text(encoding="utf-8")).get("status", "").strip().lower()
 
 
-def ledger_open_items(feedback: Path) -> tuple[int, int]:
-    path = feedback / "ledger.md"
-    if not path.is_file():
-        return 0, 0
-    sections = vf.parse_sections(path.read_text(encoding="utf-8"))
-    tasks_open = _count_status(
-        sections.get("Tasks", []), {"open", "in_progress"}
-    )
-    risks_open = _count_status(sections.get("Risks", []), {"open", "mitigated"})
-    return tasks_open, risks_open
-
-
-def _count_status(lines: list[str], open_statuses: set[str]) -> int:
-    parsed = vf.parse_table(lines)
-    if parsed is None:
-        return 0
-    header, rows = parsed
-    if "Status" not in header:
-        return 0
-    index = header.index("Status")
-    return sum(
-        1
-        for row in vf.non_empty_rows(rows)
-        if vf.row_value(row, index).lower() in open_statuses
-    )
-
-
-def build_evidence(build: Path) -> tuple[int, int]:
-    """Return (done tasks, done tasks with evidence and commit)."""
-    sections = vf.parse_sections(build.read_text(encoding="utf-8"))
-    parsed = vf.parse_table(sections.get("Tasks", []))
-    if parsed is None:
-        return 0, 0
-    header, rows = parsed
-    needed = {"Status", "Evidence", "Commit"}
-    if not needed <= set(header):
-        return 0, 0
-    status_i = header.index("Status")
-    evidence_i = header.index("Evidence")
-    commit_i = header.index("Commit")
-    done = reproducible = 0
-    for row in vf.non_empty_rows(rows):
-        if vf.row_value(row, status_i).lower() != "done":
-            continue
-        done += 1
-        if vf.row_value(row, evidence_i) and vf.row_value(row, commit_i):
-            reproducible += 1
-    return done, reproducible
-
-
-def traceability(frame: Path, verify: Path) -> tuple[int, int]:
-    """Return (acceptance criteria, criteria traced in verify)."""
-    criteria = vf.extract_criteria_entries(frame)
-    sections = vf.parse_sections(verify.read_text(encoding="utf-8"))
-    parsed = vf.parse_table(sections.get("Criteria Traceability", []))
-    trace_ids: set[str] = set()
-    traced_text: set[str] = set()
-    if parsed is not None:
-        header, rows = parsed
-        if "Acceptance Criterion" in header:
-            index = header.index("Acceptance Criterion")
-            for row in vf.non_empty_rows(rows):
-                value = vf.row_value(row, index)
-                ac = vf.AC_ID_RE.fullmatch(value.strip())
-                if ac:
-                    trace_ids.add(ac.group(1).upper())
-                    continue
-                normalized = vf.normalize(value)
-                if normalized:
-                    traced_text.add(normalized)
-    traced_count = sum(
-        1
-        for ac_id, text in criteria
-        if (ac_id and ac_id in trace_ids) or vf.normalize(text) in traced_text
-    )
-    return len(criteria), traced_count
-
-
 def time_to_verify_days(feedback: Path) -> int | None:
     path = feedback / "ledger.md"
     if not path.is_file():
@@ -163,18 +87,124 @@ def time_to_verify_days(feedback: Path) -> int | None:
     return None
 
 
+def stage_completeness(change_dir: Path | None, directory: Path) -> bool | None:
+    """The validator's stage-table verdict for one change (D-011)."""
+    declared = vf.change_verify_stages(change_dir)
+    if not declared:
+        return None
+    verify = directory / "30-verify.md"
+    lines: list[str] = []
+    if verify.is_file():
+        lines = (
+            vf.parse_sections(verify.read_text(encoding="utf-8")).get(
+                vf.STAGES_SECTION, []
+            )
+            or []
+        )
+    return vf.validate_stage_table(vf.Result(), verify, lines, True, declared)
+
+
+def _git(cwd: Path, *args: str) -> str | None:
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return None
+    return completed.stdout if completed.returncode == 0 else None
+
+
+def artifact_lines(feedback: Path, change_dir: Path | None) -> int:
+    """Lines of feedback/** plus proposal, design, tasks and specs/** (D-015)."""
+    files = [path for path in feedback.rglob("*.md")] if feedback.is_dir() else []
+    if change_dir is not None:
+        files += [change_dir / name for name in ("proposal.md", "design.md", "tasks.md")]
+        if (change_dir / "specs").is_dir():
+            files += list((change_dir / "specs").rglob("*.md"))
+    return sum(
+        len(path.read_text(encoding="utf-8").splitlines()) for path in files if path.is_file()
+    )
+
+
+def code_lines(feedback: Path, change_dir: Path | None) -> int | None:
+    """Added + deleted lines of the cited commits outside the change directory.
+
+    None when no commit is cited or git cannot resolve any of them.
+    """
+    shas = vf.cited_commits(feedback) if feedback.is_dir() else []
+    if not shas or change_dir is None:
+        return None
+    top = _git(change_dir, "rev-parse", "--show-toplevel")
+    if top is None:
+        return None
+    name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", change_dir.name)
+    own = (f"openspec/changes/{name}/", f"openspec/changes/archive/{change_dir.name}/")
+    total = 0
+    resolved = False
+    for sha in shas:
+        out = _git(Path(top.strip()), "show", "--numstat", "--format=", sha)
+        if out is None:
+            continue
+        resolved = True
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit():
+                continue
+            if parts[2].startswith(own):
+                continue
+            total += int(parts[0]) + int(parts[1])
+    return total if resolved else None
+
+
+def verify_passes(feedback: Path) -> int | None:
+    """Highest ``pass:`` over the iterations' completed verify artifacts."""
+    passes: list[int] = []
+    for _, directory in vf.iteration_dirs(feedback) if feedback.is_dir() else []:
+        verify = directory / "30-verify.md"
+        if not verify.is_file():
+            continue
+        frontmatter = vf.parse_frontmatter(verify.read_text(encoding="utf-8"))
+        if frontmatter.get("status", "").strip().lower() != "complete":
+            continue
+        value = vf.verify_pass(frontmatter)
+        if value is not None:
+            passes.append(value)
+    return max(passes) if passes else None
+
+
+def cost_metrics(feedback: Path, change_dir: Path | None) -> dict:
+    artifacts = artifact_lines(feedback, change_dir)
+    code = code_lines(feedback, change_dir)
+    return {
+        "artifact_lines": artifacts,
+        "code_lines": code,
+        "artifact_code_ratio": round(artifacts / code, 1) if code else None,
+        "verify_passes": verify_passes(feedback),
+    }
+
+
 def analyze(feedback: Path) -> dict:
+    data = _analyze(feedback)
+    change_dir = feedback.parent if feedback.name == "feedback" else None
+    data.update(cost_metrics(feedback, change_dir))
+    return data
+
+
+def _analyze(feedback: Path) -> dict:
     change_dir = feedback.parent if feedback.name == "feedback" else None
     if not feedback.is_dir():
-        checked = vf.change_checked_tasks(change_dir)
+        # No feedback/: the mode and the counts are the validator's lenient
+        # rule, run here instead of restated as constants (D-018).
+        result = vf.Result()
+        vf.validate_feedback(result, feedback, False, change_dir, lenient=True)
         return {
             "name": feedback.parent.name if feedback.name == "feedback" else str(feedback),
             "path": str(feedback),
-            "mode": "bypassed" if checked else "not-started",
-            "validator_passed": not checked,
+            "mode": vf.missing_feedback_mode(change_dir),
+            "validator_passed": not result.errors,
             "ready_to_archive": False,
-            "errors": 1 if checked else 0,
-            "warnings": 0 if checked else 1,
+            "errors": len(result.errors),
+            "warnings": len(result.warnings),
             "iterations": 0,
             "steps_total": 0,
             "steps_complete": 0,
@@ -186,6 +216,8 @@ def analyze(feedback: Path) -> dict:
             "tasks_open": 0,
             "risks_open": 0,
             "time_to_verify_days": None,
+            "verify_fresh": vf.freshness_verdict(vf.Result(), feedback),
+            "stages_complete": stage_completeness(change_dir, feedback),
         }
 
     result = vf.Result()
@@ -201,7 +233,7 @@ def analyze(feedback: Path) -> dict:
     last_pair: tuple[Path, Path] | None = None
 
     for _, directory in iterations:
-        for spec in vf.STEP_SPECS:
+        for spec in vf.change_step_specs(change_dir):
             path = directory / spec["file"]
             if not path.is_file():
                 continue
@@ -211,7 +243,7 @@ def analyze(feedback: Path) -> dict:
         build = directory / "20-build.md"
         verify = directory / "30-verify.md"
         if build.is_file():
-            done, ok = build_evidence(build)
+            done, ok = vf.build_evidence_summary(build)
             evidence_done += done
             evidence_ok += ok
         if build.is_file() and verify.is_file():
@@ -220,14 +252,17 @@ def analyze(feedback: Path) -> dict:
             if author and verifier and author == verifier:
                 self_verifications += 1
             frame = directory / "00-frame.md"
+            if not frame.is_file():
+                frame = directory / "10-brief.md"
             if frame.is_file():
                 last_pair = (frame, verify)
 
     criteria_total = criteria_traced = 0
     if last_pair is not None:
-        criteria_total, criteria_traced = traceability(*last_pair)
+        criteria_total, criteria_traced = vf.traceability_counts(*last_pair)
 
-    tasks_open, risks_open = ledger_open_items(feedback)
+    tasks_open, risks_open = vf.ledger_counts(feedback)
+    latest = iterations[-1][1] if iterations else feedback
 
     return {
         "name": feedback.parent.name if feedback.name == "feedback" else str(feedback),
@@ -248,6 +283,8 @@ def analyze(feedback: Path) -> dict:
         "tasks_open": tasks_open,
         "risks_open": risks_open,
         "time_to_verify_days": time_to_verify_days(feedback),
+        "verify_fresh": vf.freshness_verdict(vf.Result(), latest),
+        "stages_complete": stage_completeness(change_dir, latest),
     }
 
 
@@ -267,6 +304,12 @@ def summarize(changes: list[dict]) -> dict:
     evidence_done = sum(change["evidence_done"] for change in changes)
     evidence_ok = sum(change["evidence_reproducible"] for change in changes)
     ttvs = [c["time_to_verify_days"] for c in changes if c["time_to_verify_days"] is not None]
+    fresh_values = [change.get("verify_fresh") for change in changes]
+    fresh_checked = sum(1 for value in fresh_values if value is not None)
+    fresh = sum(1 for value in fresh_values if value is True)
+    stage_values = [change.get("stages_complete") for change in changes]
+    stages_declared = sum(1 for value in stage_values if value is not None)
+    stages_complete = sum(1 for value in stage_values if value is True)
     return {
         "changes": total,
         "waivers": waivers,
@@ -280,6 +323,12 @@ def summarize(changes: list[dict]) -> dict:
         "tasks_open": sum(change["tasks_open"] for change in changes),
         "risks_open": sum(change["risks_open"] for change in changes),
         "time_to_verify_avg": round(sum(ttvs) / len(ttvs), 2) if ttvs else None,
+        "verify_freshness_rate": rate(fresh, fresh_checked),
+        "verify_freshness_fresh": fresh,
+        "verify_freshness_checked": fresh_checked,
+        "stage_completeness_rate": rate(stages_complete, stages_declared),
+        "stage_completeness_complete": stages_complete,
+        "stage_completeness_declared": stages_declared,
     }
 
 
@@ -307,6 +356,37 @@ def print_human(changes: list[dict], summary: dict) -> None:
             f" {trace:<9} {evidence:<11} {change['self_verifications']:<5} {opened:<9} {ttv:<4}"
         )
     print()
+    print("Freshness and stages:")
+    stage_header = f"  {'change':<28} {'freshness':<12} {'stages':<10}"
+    print(stage_header)
+    print("  " + "-" * 28 + " " + "-" * 10 + "  " + "-" * 10)
+    for change in changes:
+        fresh = (
+            "n/a"
+            if change.get("verify_fresh") is None
+            else ("fresh" if change["verify_fresh"] else "stale")
+        )
+        stages = (
+            "n/a"
+            if change.get("stages_complete") is None
+            else ("complete" if change["stages_complete"] else "incomplete")
+        )
+        print(f"  {change['name']:<28} {fresh:<12} {stages:<10}")
+    print()
+    print("Cost (artifact lines / code lines of cited commits):")
+    cost_header = f"  {'change':<28} {'artifacts':<10} {'code':<8} {'ratio':<7} {'passes':<6}"
+    print(cost_header)
+    print("  " + "-" * (len(cost_header) - 2))
+    for change in changes:
+        code = change.get("code_lines")
+        ratio = change.get("artifact_code_ratio")
+        passes = change.get("verify_passes")
+        print(
+            f"  {change['name']:<28} {change.get('artifact_lines', 0):<10}"
+            f" {'n/a' if code is None else code:<8} {'n/a' if ratio is None else ratio:<7}"
+            f" {'n/a' if passes is None else passes:<6}"
+        )
+    print()
     print("Summary:")
     print(f"  changes:                {summary['changes']}")
     print(f"  not started / bypassed: {summary.get('not_started', 0)}")
@@ -319,6 +399,18 @@ def print_human(changes: list[dict], summary: dict) -> None:
     print(f"  open tasks / risks:     {summary['tasks_open']} / {summary['risks_open']}")
     ttv = summary["time_to_verify_avg"]
     print(f"  time to verify (avg d): {'n/a' if ttv is None else ttv}")
+    print(
+        "  verify freshness:       "
+        f"{format_percent(summary.get('verify_freshness_rate'))}"
+        f" ({summary.get('verify_freshness_fresh', 0)} of"
+        f" {summary.get('verify_freshness_checked', 0)})"
+    )
+    print(
+        "  stage completeness:     "
+        f"{format_percent(summary.get('stage_completeness_rate'))}"
+        f" ({summary.get('stage_completeness_complete', 0)} of"
+        f" {summary.get('stage_completeness_declared', 0)})"
+    )
 
 
 def main() -> int:

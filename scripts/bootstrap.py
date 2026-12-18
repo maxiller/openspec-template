@@ -12,7 +12,6 @@ Design: ``openspec/changes/dev-environment-bootstrap/design.md`` (D-008 … D-01
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import re
 import os
@@ -21,6 +20,27 @@ import subprocess
 import sys
 from pathlib import Path
 
+# The primitives belong to the shared library (design §3.1): this command imports
+# and re-exports the git floor, the ``Refusal``, ``git()`` and ``say()``, so
+# ``bootstrap.MIN_GIT_VERSION``, ``bootstrap.Refusal``, ``bootstrap.git`` and
+# ``bootstrap.say`` keep working without a second definition. The loaded
+# initialiser is the library's copy too.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _primitives import (  # noqa: E402
+    GIT_REMEDY,
+    MIN_GIT_VERSION,
+    Refusal,
+    find_openspec,
+    git,
+    init_project,
+    make_say,
+    report_refusal,
+)
+
+# The banner every row carries; the prefix stays ``bootstrap:``.
+say = make_say("bootstrap")
+
 USAGE = """usage: sh scripts/bootstrap.sh [--dry-run]
 
   (no flag)   verify the machine and converge the settings a clone cannot carry
@@ -28,30 +48,15 @@ USAGE = """usage: sh scripts/bootstrap.sh [--dry-run]
 """
 
 # The values that belong to the initialiser are imported, never copied (D-012).
-_INITIALISER = Path(__file__).resolve().parent / "init_project.py"
-
-
-def _load_initialiser() -> object:
-    spec = importlib.util.spec_from_file_location("init_project", _INITIALISER)
-    if spec is None or spec.loader is None:  # pragma: no cover - defensive
-        raise SystemExit(f"error: cannot load {_INITIALISER}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-init_project = _load_initialiser()
-
 HOOKS_PATH = init_project.HOOKS_PATH
 MIN_OPENSPEC_VERSION = init_project.MIN_OPENSPEC_VERSION
 MARKER_START = init_project.MARKER_START
 parse_cli_version = init_project.parse_cli_version
 format_version = init_project.format_version
 meets_minimum = init_project.meets_minimum
-find_openspec = init_project.find_openspec
 
-# Values this command owns: the rest of the compatibility matrix and the workflow set.
-MIN_GIT_VERSION = (2, 30, 0)
+# Values this command owns: the rest of the compatibility matrix and the
+# workflow set. MIN_GIT_VERSION and GIT_REMEDY come from ``_primitives`` above.
 MIN_PYTHON_VERSION = (3, 9)
 MIN_NODE_VERSION = (22, 20, 0)
 CORE_WORKFLOWS = (
@@ -83,15 +88,6 @@ NO_TOOLS_RE = re.compile(
 OPENSPEC_ENV = {"OPENSPEC_NO_UPDATE_CHECK": "1", "OPENSPEC_TELEMETRY": "0"}
 
 
-class Refusal(Exception):
-    """A condition that stops the run before it can report readiness."""
-
-    def __init__(self, condition: str, remedy: str) -> None:
-        super().__init__(condition)
-        self.condition = condition
-        self.remedy = remedy
-
-
 class Row:
     """One prerequisite, as the report prints it (D-008)."""
 
@@ -108,16 +104,6 @@ class Row:
         self.found = found
         self.required = required
         self.note = note
-
-
-def say(message: str) -> None:
-    print(f"bootstrap: {message}")
-
-
-def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
-    )
 
 
 # A setup command must not hang: `openspec update` blocks when it cannot reach a
@@ -202,7 +188,6 @@ def version_row(
     return Row(key, verdict, format_version(version), required, remedy)
 
 
-GIT_REMEDY = "install git 2.30 or newer (macOS: `brew install git`; Debian: `apt install git`)"
 PYTHON_REMEDY = "install Python 3.9 or newer and re-run with it (the check uses the interpreter running this command)"
 OPENSPEC_INSTALL = "curl -fsSL https://openspec.dev/cli/install.sh | sh"
 OPENSPEC_UPGRADE = "npm install -g @fission-ai/openspec@latest (or the install script above)"
@@ -390,16 +375,14 @@ def write_workflows(root: Path, workflows: list[str], profile: str) -> None:
     say(f"wrote profile = {profile}")
 
 
-def update_materialises(root: Path, dry_run: bool) -> None:
+def update_materialises(root: Path) -> None:
     """D-023/T-009: a configured workflow that was never materialised is not ready.
 
     ``openspec update`` is the only thing that turns the configured set into usable
     workflows, so a converge run always asks it, and a failure is a refusal — a run
-    that skipped it would report readiness over a missing ``verify``.
+    that skipped it would report readiness over a missing ``verify``. A dry run
+    announces the update in ``main()`` instead of reaching this function.
     """
-    if dry_run:
-        say("would run: openspec update")
-        return
     before = git("status", "--porcelain", cwd=root).stdout
     result = openspec(["update"], root)
     text = (result.stdout or result.stderr).strip()
@@ -530,7 +513,7 @@ def main(argv: list[str]) -> int:
                 raise
             wrote_anything = True
         # T-009: materialisation is part of readiness, so it is asked every converge run.
-        update_materialises(root, dry_run=False)
+        update_materialises(root)
         if not hooks_ok:
             install_hooks(root)
             wrote_anything = True
@@ -564,8 +547,7 @@ def main(argv: list[str]) -> int:
             )
         return EXIT_READY
     except Refusal as refusal:
-        print(f"error: {refusal.condition}", file=sys.stderr)
-        print(f"  {refusal.remedy}", file=sys.stderr)
+        report_refusal(refusal)
         return EXIT_NOT_READY
 
 

@@ -5,6 +5,61 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.11.0] - 2026-12-18
+
+### Added
+
+- **Cycle size: `x-cycle: full | lite | trivial`.** A change declares its cycle in
+  `.openspec.yaml`; the validator computes the minimum (a new capability,
+  `MODIFIED`/`REMOVED`/`RENAMED` requirements or a commit touching a sensitive path
+  → `full`; only `ADDED` requirements → `lite`) and refuses a lower declaration.
+  `lite` runs `10-brief.md` (frame and plan in one context), build, an independent
+  verify and a short learn: three step contexts instead of five. A lite change that
+  cites a commit this clone cannot resolve is refused (fail closed).
+- **Project backlog `openspec/backlog.md` (`BL-###`).** Items carried out of an
+  archived change stay citable; archived ledgers are never edited.
+- **Error codes `[FB-NNN]`** on every validator error, with an "Enforced rules"
+  table in `SKILL.md` kept in parity with the validator by a test.
+- **Process cost in the report:** artifact-to-code line ratio and verify passes
+  per change.
+- **`PRODUCT_TEST` in the shipped `Makefile`** and `init-project.sh --product-test`:
+  `make check` in a project runs the product's tests, or says they were skipped.
+- **A two-remote development contract** (development repository only):
+  `.githooks/pre-push` and `scripts/check-remotes.sh`.
+
+### Changed
+
+- **The mandatory reading per step is about 40% smaller.** `AGENTS.md` is a short
+  index; `SKILL.md` is the single process description; role charters keep their
+  rules, the tool catalogues moved to `docs/roles-reference.md`;
+  `openspec/config.yaml` context is condensed.
+- **Step templates are at most 40 lines.** Task, decision and risk tables live in
+  `ledger.md`; a step artifact lists its `Changed IDs:`; "Inputs Consumed" lists
+  open items only. Older artifacts with tables still validate.
+- **AC acceptance is recorded in `40-learn.md` (`## Acceptance`)** instead of
+  ticking the frame after verify.
+- **Verify loop:** an edit to `feedback/` or docs after verify needs only a
+  re-confirmation, not a new verify; a third verify pass needs an accepted or
+  carried residue. A task may end `accepted` with a linked decision or risk.
+- **The user template carries no framework-development content:** release
+  scripts, framework tests, `examples/`, the development rules
+  (`DEVELOPMENT.md`), `dev.mk`, the development CI workflow and the development
+  backlog are excluded from the release tree, and the release refuses a tree that
+  carries them. `init-project.sh` writes a project README stub. A project's
+  `make check` takes seconds instead of about two minutes.
+- **Release and publication share one set of primitives** (atomic branch and tag
+  push, one CHANGELOG reader, one git floor); the validator and the report share
+  one implementation of each rule.
+
+### Fixed
+
+- **`archive-change.sh` leaves the specs valid.** A new capability's Purpose is
+  taken from its first added requirement (refused before archiving when missing),
+  and the helper runs `openspec validate --all --strict` after archiving.
+- **A future `updated` timestamp is rejected** (10-minute tolerance).
+- **The report computes the verify-freshness and stage-completeness metrics** it
+  documented.
+
 ## [0.10.0] - 2026-12-06
 
 ### Added

@@ -1,7 +1,7 @@
 # Agent roles
 
 Canonical role charters for working with OpenSpec. They define the area of
-responsibility, the professional stack, and the boundaries, but do not replace
+responsibility, the rules, and the boundaries, but do not replace
 `openspec/config.yaml` and grant no additional access rights.
 
 | Role | File | Main responsibility |
@@ -35,33 +35,11 @@ Roles live in `.agents/agents/` and are not tied to a specific AI tool.
 Not every tool reads `.agents/agents/` automatically. `AGENTS.md` at the root sets
 up role routing for those that support it.
 
-## Feedback loop
+## Process
 
-The step-by-step process lives in `.agents/skills/feedback-loop/`:
-frame → plan → build → verify → learn.
-
-| Step | Lead role |
-| --- | --- |
-| Frame | `product-owner` |
-| Plan | `developer` |
-| Build | `developer` |
-| Verify | `tester` |
-| Learn | `product-owner` with everyone participating |
-
-Each step leaves an artifact in `openspec/changes/<change>/feedback/iter-NN/` and
-updates `ledger.md` with tasks, decisions, and risks. The next step must account
-for the previous step's open items. Before archiving, run
-`python3 scripts/verify-feedback.py --change <change> --final`.
-
-## Delegating a step to a subagent
-
-Run every step in a separate context — delegate it to a subagent with the step's
-role (`frame`/`learn` → `product-owner`, `plan`/`build` → `developer`, `verify` →
-an independent `tester`). For Verify, take a **different** agent than Plan/Build
-and pass only artifacts and evidence, with no reasoning history. In the message to
-the subagent state: the change and `iter-NN`; the path of the step and its
-artifact; the files to read with their paths; the open IDs from `ledger.md`; the
-gate command `--gate <step>`; what to hand off next and to whom.
+The steps, the per-step subagent delegation, and the handoff contract are in
+`.agents/skills/feedback-loop/SKILL.md`. Tool and practice ideas per role are in
+`docs/roles-reference.md`.
 
 ## Collaboration rules
 

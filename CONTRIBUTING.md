@@ -104,22 +104,3 @@ A publication is therefore reviewed in the development repository (the commit
 that changes the product) and again before publishing (`--dry-run` prints the
 tree, the file list and the diff). Its independence is why the product version
 lives in the product `VERSION`/`CHANGELOG.md` and not in this repository's.
-
-## Rules of this repository (the template)
-
-- Template development happens on the `feat/template-delta` branch, not on `main`.
-- `main` keeps a single commit; merging happens only once development is finished.
-- `specs/` and `changes/` are ignored only in the template; `scripts/init-project.sh`
-  removes that block in a new project and sets `core.hooksPath=.githooks`.
-- Before a step of a change: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
-- Before archiving a change: `python3 scripts/verify-feedback.py --change <change> --gate archive`
-  (equals `--final`). Archiving only through the helper:
-  `sh scripts/archive-change.sh <change>` (gate → `openspec archive` → archive
-  validation).
-- The local `pre-commit` (`.githooks/pre-commit`) runs `verify-feedback.py --all`;
-  install it with `make hooks` or `init-project.sh`.
-- The template publishes no product: it ships no `publish.yaml`, so
-  `sh scripts/publish-product.sh --dry-run` reports single-repository mode and
-  exits non-zero without touching any repository.
-- In CI: `python3 scripts/verify-feedback.py --all` and `openspec validate --all`.
-- Locally before sending: `make check` (tests, the reference loop, the report, OpenSpec).

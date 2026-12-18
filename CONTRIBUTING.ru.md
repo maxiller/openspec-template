@@ -104,22 +104,3 @@ docs(openspec): describe feedback loop
 продукт) и ещё раз перед публикацией (`--dry-run` печатает дерево, список файлов
 и дифф). Именно из-за этой независимости версия продукта живёт в его собственных
 `VERSION`/`CHANGELOG.md`, а не в `VERSION` этого репозитория.
-
-## Правила этого репозитория (шаблон)
-
-- Разработка шаблона ведётся в ветке `feat/template-delta`, не в `main`.
-- В `main` остаётся один коммит; мерж — только после завершения разработки.
-- `specs/` и `changes/` игнорируются только в шаблоне; `scripts/init-project.sh`
-  снимает этот блок в новом проекте и ставит `core.hooksPath=.githooks`.
-- Перед шагом изменения: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
-- Перед архивом изменения: `python3 scripts/verify-feedback.py --change <change> --gate archive`
-  (равен `--final`). Архивация — только через хелпер:
-  `sh scripts/archive-change.sh <change>` (гейт → `openspec archive` → проверка
-  архива).
-- Локальный `pre-commit` (`.githooks/pre-commit`) гоняет `verify-feedback.py --all`;
-  установка — `make hooks` или `init-project.sh`.
-- Шаблон не публикует продукт: в нём нет `publish.yaml`, поэтому
-  `sh scripts/publish-product.sh --dry-run` сообщает режим одного репозитория и
-  завершается с ненулевым статусом, не трогая ни один репозиторий.
-- В CI: `python3 scripts/verify-feedback.py --all` и `openspec validate --all`.
-- Локально перед отправкой: `make check` (тесты, эталонный цикл, отчёт, OpenSpec).

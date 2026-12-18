@@ -19,13 +19,6 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-python_bin="${PYTHON:-python3}"
-if ! command -v "$python_bin" >/dev/null 2>&1; then
-  python_bin="python"
-fi
-if ! command -v "$python_bin" >/dev/null 2>&1; then
-  echo "error: python3 is required (set PYTHON to override)" >&2
-  exit 1
-fi
+. "$here/lib/python.sh"
 
 exec "$python_bin" "$here/init_project.py" "$@"
