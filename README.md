@@ -249,7 +249,8 @@ existing capability, no sensitive path touched — replaces frame + plan with on
 `10-brief.md` and shortens learn; Build and an independent Verify stay. The
 validator computes the minimum mode from the spec delta and from the files of the
 cited commits (`x-sensitive-paths` in `openspec/config.yaml`) and refuses a lower
-declaration. Details: "Cycle size" in `SKILL.md`.
+declaration. `x-sensitive-exclude:` globs (empty by default) drop data files from that signal; a file with a code or config
+extension, no extension, or the executable bit stays sensitive. Details: "Cycle size" in `SKILL.md`.
 
 The layout:
 
@@ -320,10 +321,17 @@ it is not used in the process.
 
 Two mechanisms are taken from the practice of a real project (see CHANGELOG 0.4.0):
 
-1. **Freshness.** The artifacts' frontmatter carries `updated` (ISO 8601). If
-   build, plan, or frame was updated later than a completed verify,
-   `--gate verify` and `--gate archive` fail: a green check refers to a stale
-   state. The field is optional — for older loops the validator only warns, and
+1. **Freshness.** The tester ends Verify with
+   `verify-feedback.py --change <c> --stamp-verify`: it writes
+   `verified-against` (a fingerprint of frame/plan/brief/build content, the
+   `updated` line excluded) and `verified-tree` (the git tree of the working
+   tree minus feedback, archive, `openspec/specs/` and `openspec/backlog.md`)
+   into `30-verify.md`. Any later edit to those artifacts or to the code fails
+   `--gate verify` and `--gate archive` (FB-093, FB-095); bumping `updated` alone
+   does not. A change that declares `x-cycle` must be stamped (FB-094). Without
+   a stamp (older changes, archives) the timestamp rule applies: the
+   frontmatter carries `updated` (ISO 8601), and if build, plan, or frame was
+   updated later than a completed verify, the gates fail. The field is optional — for older loops the validator only warns, and
    the archive is not re-checked. In an active change an `updated` more than
    10 minutes in the future is an error naming the file and the value. An edit
    to frame/plan (not build) after verify can be covered by a scoped

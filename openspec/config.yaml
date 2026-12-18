@@ -47,6 +47,11 @@ operations:
       - "Archive only via sh scripts/archive-change.sh <change>: it passes --gate archive (equal to --final), calls openspec archive, and checks the result."
       - "Re-run verify if any artifact changed after it; record the actual metrics and the input for the next cycle in 40-learn.md."
 
+# Paths dropped from the sensitive-path signal (x-cycle minimum). Data lists
+# only: a code extension, no suffix or the executable bit stays sensitive.
+# Empty by default; uncomment to set, e.g.
+# x-sensitive-exclude: [scripts/*.txt]
+
 # Uncomment only when the team keeps OpenSpec skills inside this repository
 # (for example, for GitHub's hosted Copilot agent). See README.md.
 #

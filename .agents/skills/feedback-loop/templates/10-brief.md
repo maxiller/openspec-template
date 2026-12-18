@@ -20,6 +20,7 @@ consumes:
 ## Acceptance Criteria
 
 - [ ] AC-1: <verifiable criterion> — scenario "<Scenario name>".
+No scenario (doc/repo/process only): end the AC with `— scenario: none (<kind>: <reason>)`, plus a ledger D-### naming it.
 
 ## Approach
 

@@ -73,7 +73,12 @@ always allowed.
 Sensitive paths come from `x-sensitive-paths:` in `openspec/config.yaml`;
 without the key: `scripts/`, `.githooks/`, `.github/`, `.agents/`,
 `openspec/config.yaml`, `Makefile`. The path signal applies from Build on, once
-commits are cited.
+commits are cited. `x-sensitive-exclude:` (a list of globs, empty by default)
+drops a matching path from the signal; a glob is matched per path segment (`*`
+never crosses `/`, no `**`), so `scripts/*.txt` does not match
+`scripts/sub/x.txt`. An exclusion never applies to a path with a code or config
+extension (`.py`, `.sh`, `.yaml`, `.json`, ...), no extension, or the executable
+bit: such a path still requires `full`.
 
 - `trivial` is the waiver path (`feedback/waiver.md` is still required).
 - `lite`: `iter-NN/10-brief.md` (step `brief`, role `product-owner+developer`,
@@ -147,7 +152,14 @@ next to this file.
     stock `openspec validate` demands a spec delta.
 12. **Criteria are traced by ID.** Every `AC-n` criterion from the frame must appear
     in the verify traceability; the criterion text is also accepted, but an ID is
-    more robust to rewording. Each criterion names its spec scenario.
+    more robust to rewording. Each criterion names its spec scenario
+    (`— scenario "<name>"`). A criterion with no behaviour to scenario-test
+    (documentation, repository-wide, process) ends with `— scenario: none
+    (<kind>: <reason>)`, `<kind>` one of `doc`, `repo`, `process`, and needs a
+    ledger `D-###` naming the AC (FB-096); a malformed form is FB-099. Verify
+    traces it with the cell `none (<kind>)` plus a Verification and Evidence; a
+    `none` cell for an AC that names a scenario or did not opt out is FB-097. A
+    change with a spec delta keeps at least one AC naming a scenario (FB-098).
 13. **The step gate is closed.** With `status: complete`, all "Step Gate" checkboxes
     are ticked. Before archiving every acceptance criterion is accepted: listed as
     `AC-n: accepted` in the "Acceptance" section of `40-learn.md` (preferred: the
@@ -160,11 +172,23 @@ next to this file.
     step's role: frame/learn — `product-owner`, plan/build — `developer`, verify —
     an independent `tester`. Do not do discovery, implementation, and verification
     in one context.
-16. **The verification is not older than what it verified.** The frontmatter field
-    `updated` (ISO 8601, for example `2026-11-29T14:00Z`) records the time of the
-    artifact's last edit. If frame/plan/build is updated after a completed
-    `30-verify.md`, the verify gate and the archive check fail: rerun verify on the
-    current state (or re-confirm the AC, see Verify). The field is optional —
+16. **The verification is not older than what it verified.** The tester ends
+    Verify with `verify-feedback.py --change <c> --stamp-verify`, which writes two
+    fingerprints into `30-verify.md` (do not edit them by hand):
+    `verified-against` (16 hex) over the content of frame/plan/brief/build, the
+    `updated` line excluded, and `verified-tree`, the git tree of the working
+    tree (untracked files included, `.gitignore` honoured) minus
+    `openspec/changes/*/feedback/`, `openspec/changes/archive/`,
+    `openspec/specs/` and `openspec/backlog.md`. With a stamp the gates recompute
+    both and ignore timestamps: a changed artifact is FB-093, changed code is
+    FB-095, a malformed value FB-092; bumping `updated` alone and editing
+    ledger/learn change nothing. A completed unstamped verify in a change that
+    declares `x-cycle` fails with FB-094 (outside git too); without `x-cycle`
+    (older cycles) and in archives the timestamp rule below still applies.
+    Timestamp rule (unstamped only): the frontmatter field `updated` (ISO 8601,
+    for example `2026-11-29T14:00Z`) records the time of the artifact's last
+    edit; if frame/plan/build is updated after a completed `30-verify.md`, the
+    verify gate and the archive check fail (FB-007). The field is optional —
     older cycles only get a warning. In an
     active change, `updated` later than now + 10 minutes is an error naming the
     file and the value: a future timestamp would make a stale verify look fresh.
@@ -236,17 +260,22 @@ recommendation are mandatory. Verification is done by an independent agent, sess
 or human: delegate Verify to a separate tester subagent with a clean context and no
 Build history.
 
-Before finishing the verification, update `updated` in `30-verify.md` and make sure
-the latest versions of frame/plan/build were verified (the gate compares
-timestamps).
+Finish the verification with `python3 scripts/verify-feedback.py --change <c>
+--stamp-verify`: it fingerprints the frame/plan/brief/build you verified and the
+code tree, and sets `updated`. Any later change to those artifacts or to code
+stales the verify (FB-093/FB-095); re-verify and re-stamp. Unstamped verifies fall
+back to comparing `updated` timestamps only in changes without `x-cycle`.
 
 **At most two verify passes per iteration.** Record the pass number in the
 frontmatter `pass: N` (absent = 1). A third completed pass fails the verify gate
 unless a `## Residue` section lists the remaining IDs, each `accepted` in
 `ledger.md` or carried in `40-learn.md`. Stop looping; accept or carry.
 
-**Scoped re-verify.** Editing `ledger.md`, `40-learn.md`, or docs never stales
-verify (they carry no `updated`). When `00-frame.md`, `10-plan.md`, or
+**Scoped re-verify.** Editing `ledger.md`, `40-learn.md`, or other feedback
+files never stales verify. Under a stamp, re-confirm an edited frame/plan/brief
+by adding a `## Re-confirmation` section naming every `AC-n` and re-running
+`--stamp-verify`; `reconfirmed:` is ignored there. For an unstamped verify
+(timestamp fallback): when `00-frame.md`, `10-plan.md`, or
 `10-brief.md` is edited after a completed verify, a full re-run is not needed:
 set `reconfirmed: <ISO time>` in `30-verify.md` (not older than the edit) and add a
 `## Re-confirmation` section naming every `AC-n`. It does not count as a pass.
@@ -356,7 +385,7 @@ table and the codes in `scripts/verify-feedback.py` identical.
 | FB-004 | `x-cycle: trivial` needs `feedback/waiver.md` |
 | FB-005 | `x-cycle` is not below the computed minimum (see Cycle size) |
 | FB-006 | `x-verify-stages` lists only `spec`, `code`, `security`, `qa` |
-| FB-007 | a completed verify is not older than frame/plan/brief/build (or re-confirmed, not build) |
+| FB-007 | an unstamped completed verify is not older than frame/plan/brief/build (or re-confirmed, not build) |
 | FB-008 | `pass:` in `30-verify.md` is a positive integer |
 | FB-009 | a third verify pass needs a `## Residue` section |
 | FB-010 | each residue ID is `accepted` in the ledger or carried in `40-learn.md` |
@@ -441,6 +470,14 @@ table and the codes in `scripts/verify-feedback.py` identical.
 | FB-089 | the gated step is complete |
 | FB-090 | the full plan gate needs `design.md` |
 | FB-091 | `x-cycle: lite` cites only commits resolvable in this clone (fail closed) |
+| FB-092 | `verified-against` is 16 hex and `verified-tree` a git tree id |
+| FB-093 | a stamped verify matches the current frame/plan/brief/build fingerprint |
+| FB-094 | a completed verify in an active `x-cycle` change is stamped, with a `verified-tree` computable in the git work tree |
+| FB-095 | a stamped verify matches the current code tree (`verified-tree`) |
+| FB-096 | a `scenario: none` criterion has a ledger `D-###` naming it |
+| FB-097 | a verify `Spec scenario` cell matches the criterion's declaration |
+| FB-098 | a change with a spec delta has at least one criterion naming a scenario |
+| FB-099 | a scenario opt-out is `scenario: none (<kind>: <reason>)`, kind `doc`, `repo` or `process` |
 
 ## Quality rules
 

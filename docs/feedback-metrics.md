@@ -30,8 +30,9 @@ archived changes so that current work is not affected.
   Validity is computed without `--final`, so an unfinished change does not look
   "broken".
 - Strict form and gate checks: `python3 scripts/verify-feedback.py --all --include-archive`.
-- Freshness and stages are also gated: `--gate verify` fails if the verify
-  `updated` is older than build/plan/frame, and if a declared stage is missing or
+- Freshness and stages are also gated: `--gate verify` fails if a stamped
+  verify no longer matches its `verified-against`/`verified-tree` fingerprints
+  (an unstamped one: if its `updated` is older than build/plan/frame), and if a declared stage is missing or
   has `fail`/an unjustified `skip`. The report reads the same rules and applies
   them to archived cycles too, so the two metrics have a denominator there.
 - Step gate: `python3 scripts/verify-feedback.py --change <change> --gate <step>`

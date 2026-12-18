@@ -24,7 +24,7 @@ updated:
 
 ## Criteria Traceability
 
-Scenarios: `openspec/changes/<change>/specs/` (after archiving, `openspec/specs/`).
+Scenarios: `openspec/changes/<change>/specs/` (after archiving, `openspec/specs/`); opt-out AC: `none (<kind>)`.
 A "Verification stages" table is needed only with `x-verify-stages`; otherwise it is optional and its rows are
 not validated.
 
@@ -37,4 +37,4 @@ Commands and results; residual risks; release recommendation. Changed IDs: D-010
 
 ## Step Gate
 
-- [ ] Every AC traced; blockers closed; residual risks owned; independent.
+- [ ] Every AC traced; blockers closed; risks owned; independent; stamped last by `--stamp-verify`.

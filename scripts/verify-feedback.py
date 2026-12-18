@@ -35,12 +35,17 @@ final check.
 from __future__ import annotations
 
 import argparse
+import fnmatch
+import hashlib
+import os
 import re
+import shutil
+import tempfile
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # D-014: Tasks/Decisions/Risks tables are optional in step artifacts (still
 # validated when present); ledger.md is their home. Build keeps its Tasks table:
@@ -157,6 +162,16 @@ ID_RE = re.compile(r"\b([TDR])-(\d{3,})\b")
 BL_ID_RE = re.compile(r"\b(BL-\d{3,})\b")
 AC_ID_RE = re.compile(r"\b(AC-\d{1,4})\b", re.IGNORECASE)
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+# honest-trace-and-data-paths D-003: an AC declares ``scenario: none (<kind>:
+# <reason>)`` or names one with ``scenario "<name>"``; its verify cell is then
+# ``none (<kind>)`` or that scenario.
+OPT_OUT_KINDS = ("doc", "repo", "process")
+OPT_OUT_RE = re.compile(
+    r"[—-]\s*scenario:\s*none\s*\((doc|repo|process):\s*\S.*\)\s*\.?\s*$", re.IGNORECASE
+)
+OPT_OUT_LOOSE_RE = re.compile(r"[—-]\s*scenario:\s*none\b", re.IGNORECASE)
+NAMED_SCENARIO_RE = re.compile(r'scenario\s+"([^"]+)"', re.IGNORECASE)
+NONE_CELL_RE = re.compile(r"none\s*\(\s*(\w+)\s*\)", re.IGNORECASE)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DECISION_ID_RE = re.compile(r"^D-\d{3,}$")
 WAIVER_REASON_MIN_LENGTH = 20
@@ -439,6 +454,115 @@ def extract_criteria_entries(path: Path) -> list[tuple[str, str]]:
     return entries
 
 
+def criterion_declaration(text: str) -> tuple[str, str]:
+    """("none", kind), ("named", scenario), ("malformed", "") or ("", "") for an AC text."""
+    opt_out = OPT_OUT_RE.search(text)
+    if opt_out:
+        return "none", opt_out.group(1).lower()
+    if OPT_OUT_LOOSE_RE.search(text):
+        return "malformed", ""
+    named = NAMED_SCENARIO_RE.search(text)
+    if named:
+        return "named", named.group(1)
+    return "", ""
+
+
+def ledger_decision_texts(feedback: Path) -> list[str]:
+    """The Decision text of every accepted ``D-###`` row of the ledger (T-003).
+
+    Only the Decision column counts, and only with status ``accepted``: an AC
+    named in Alternatives, or in a superseded or proposed decision, does not
+    justify a scenario opt-out.
+    """
+    ledger = feedback / "ledger.md"
+    if not ledger.is_file():
+        return []
+    parsed = parse_table(parse_sections(ledger.read_text(encoding="utf-8")).get("Decisions", []))
+    if parsed is None:
+        return []
+    header = [cell.strip().lower() for cell in parsed[0]]
+    if "decision" not in header or "status" not in header:
+        return []
+    text_at, status_at = header.index("decision"), header.index("status")
+    return [
+        row[text_at] for row in non_empty_rows(parsed[1])
+        if len(row) > max(text_at, status_at)
+        and DECISION_ID_RE.match(row[0].strip())
+        and row[status_at].strip().lower() == "accepted"
+    ]
+
+
+def validate_criteria_declarations(
+    result: Result, frame: Path, feedback: Path, change_dir: Path | None
+) -> None:
+    """FB-096, FB-098, FB-099: scenario opt-outs in a frame or brief (D-003)."""
+    criteria = extract_criteria_entries(frame)
+    decisions = ledger_decision_texts(feedback)
+    opt_outs = 0
+    for ac_id, text in criteria:
+        kind, _ = criterion_declaration(text)
+        label = ac_id or text
+        if kind == "malformed":
+            result.error(
+                frame,
+                f"{label}: malformed opt-out; write `scenario: none (<kind>: <reason>)`"
+                f" with <kind> one of {', '.join(OPT_OUT_KINDS)}", code="FB-099"
+            )
+        elif kind == "none":
+            opt_outs += 1
+            pattern = re.compile(rf"\b{re.escape(ac_id)}\b", re.IGNORECASE) if ac_id else None
+            if pattern is None or not any(pattern.search(row) for row in decisions):
+                result.error(
+                    frame,
+                    f"{label}: `scenario: none` needs a ledger D-### decision naming {label}",
+                    code="FB-096",
+                )
+    specs = change_dir / "specs" if change_dir is not None else None
+    has_delta = bool(specs and specs.is_dir() and any(specs.rglob("spec.md")))
+    if has_delta and criteria and opt_outs == len(criteria):
+        result.error(
+            frame,
+            "the change has a spec delta but every AC declares `scenario: none`:"
+            " at least one AC must name a scenario", code="FB-098"
+        )
+
+
+def validate_trace_declarations(
+    result: Result, frame: Path, verify_path: Path, trace_rows: list[dict[str, str]]
+) -> None:
+    """FB-097: a verify cell matches the AC's declaration (D-003, R-002)."""
+    declared = {
+        ac_id: criterion_declaration(text)
+        for ac_id, text in extract_criteria_entries(frame) if ac_id
+    }
+    for row in trace_rows:
+        ac = AC_ID_RE.fullmatch(row.get("Acceptance Criterion", "").strip())
+        if not ac:
+            continue
+        ac_id = ac.group(1).upper()
+        kind, value = declared.get(ac_id, ("", ""))
+        cell = row.get("Spec scenario", "").strip()
+        none_cell = NONE_CELL_RE.fullmatch(cell)
+        problem = ""
+        if kind == "none":
+            if not none_cell or none_cell.group(1).lower() != value:
+                problem = (
+                    f"{ac_id} declares `scenario: none ({value}: ...)`: its Spec scenario"
+                    f" cell must be `none ({value})`"
+                )
+            elif not (row.get("Verification", "").strip() and row.get("Evidence", "").strip()):
+                problem = f"{ac_id} is traced as a check: Verification and Evidence are required"
+        elif kind == "named" and (not cell or cell.lower().startswith("none")):
+            problem = f"{ac_id} names scenario \"{value}\": trace it to that scenario, not a check"
+        elif none_cell:
+            problem = (
+                f"{ac_id} is traced as `{cell}` but does not declare `scenario: none`"
+                " in the frame/brief: missing scenario"
+            )
+        if problem:
+            result.error(verify_path, problem, code="FB-097")
+
+
 def is_placeholder(value: str) -> bool:
     """True for explicit "none" markers such as —, -, none, n/a.
 
@@ -607,6 +731,80 @@ def sensitive_paths(openspec_dir: Path) -> tuple[str, ...]:
     return DEFAULT_SENSITIVE_PATHS
 
 
+# honest-trace-and-data-paths D-006: a path with one of these suffixes, no
+# suffix at all, or the executable bit is never dropped by x-sensitive-exclude.
+CODE_EXTENSIONS = frozenset({
+    ".py", ".sh", ".bash", ".zsh", ".fish", ".js", ".mjs", ".cjs", ".ts", ".rb",
+    ".pl", ".php", ".ps1", ".go", ".rs", ".mk", ".yaml", ".yml", ".toml", ".json",
+})
+
+
+DEV_CONFIG = "dev-config.yaml"
+
+
+def sensitive_excludes(openspec_dir: Path) -> tuple[str, ...]:
+    """``x-sensitive-exclude`` globs; empty by default (D-004).
+
+    Read from openspec/config.yaml (the user's setting) and from
+    openspec/dev-config.yaml, a development-only file the release tree does not
+    ship (scripts/release-exclude.txt), so this repository's own exclusions
+    never reach a user project.
+    """
+    globs: list[str] = []
+    for name in ("config.yaml", "config.yml", DEV_CONFIG):
+        config = openspec_dir / name
+        if config.is_file():
+            text = config.read_text(encoding="utf-8")
+            if re.search(r"^x-sensitive-exclude:", text, re.MULTILINE):
+                globs.extend(yaml_list(text, "x-sensitive-exclude", inline=True))
+    return tuple(dict.fromkeys(globs))
+
+
+def segment_glob(path: str, pattern: str) -> bool:
+    """D-005: per-segment fnmatch; ``*`` never crosses ``/`` and there is no ``**``."""
+    parts, globs = path.split("/"), pattern.strip().strip("/").split("/")
+    if "**" in pattern:
+        return False
+    return len(parts) == len(globs) and all(
+        fnmatch.fnmatchcase(part, glob) for part, glob in zip(parts, globs)
+    )
+
+
+def commit_modes(repo: Path, shas: list[str]) -> dict[str, set[str]]:
+    """New git modes per path in ``shas`` (``git show --raw``); empty without git."""
+    if not shas:
+        return {}
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(repo), "show", "--raw", "--format=", *shas],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return {}
+    modes: dict[str, set[str]] = {}
+    for line in completed.stdout.splitlines():
+        meta, _, names = line.partition("\t")
+        fields = meta.split()
+        if len(fields) >= 2 and fields[0].startswith(":") and names:
+            modes.setdefault(names.split("\t")[-1], set()).add(fields[1])
+    return modes
+
+
+def is_code_path(repo: Path, path: str, modes: dict[str, set[str]]) -> bool:
+    """D-006: code extension, no suffix, executable or symlink (git mode, else on disk).
+
+    T-004: a symlink (mode 120000) can point at code whatever its suffix.
+    """
+    suffix = PurePosixPath(path).suffix.lower()
+    if not suffix or suffix in CODE_EXTENSIONS:
+        return True
+    if path in modes:
+        return bool(modes[path] & {"100755", "120000"})
+    if os.path.islink(repo / path):
+        return True
+    return os.access(repo / path, os.X_OK)
+
+
 def cited_commits(feedback: Path) -> list[str]:
     """SHAs in the Commit column of ledger.md and every 20-build.md Tasks table."""
     return cited_refs(feedback)[0]
@@ -699,12 +897,24 @@ def minimum_cycle(change_dir: Path, feedback: Path) -> tuple[str, str]:
         if heading:
             return "full", f"{heading.group(1)} requirement in \"{capability}\""
         mode, signal = "lite", f"ADDED requirements only in \"{capability}\""
-    paths = commit_paths(openspec_dir.parent, cited_commits(feedback)) or []
+    repo = openspec_dir.parent
+    shas = cited_commits(feedback)
+    paths = commit_paths(repo, shas) or []
     entries = sensitive_paths(openspec_dir)
+    excludes = sensitive_excludes(openspec_dir)
+    modes = commit_modes(repo, shas) if excludes else {}
     for path in paths:
         entry = matches_sensitive(path, entries)
-        if entry:
+        if not entry:
+            continue
+        glob = next((g for g in excludes if segment_glob(path, g)), None)
+        if glob is None:
             return "full", f"touched sensitive path \"{path}\" ({entry})"
+        if is_code_path(repo, path, modes):
+            return "full", (
+                f"touched sensitive path \"{path}\" ({entry}; x-sensitive-exclude"
+                f" \"{glob}\" ignored: code or executable)"
+            )
     return mode, signal
 
 
@@ -786,12 +996,156 @@ def validate_stage_config(
             )
 
 
-def freshness_verdict(result: Result, directory: Path) -> bool | None:
+FINGERPRINTED = ("00-frame.md", "10-plan.md", "10-brief.md", "20-build.md")
+FINGERPRINT_RE = re.compile(r"^[0-9a-f]{16}$")
+TREE_ID_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+UPDATED_LINE_RE = re.compile(r"^updated:.*(?:\n|$)", re.MULTILINE)
+# D-006: paths outside the verified code state; feedback-only edits never stale.
+TREE_EXCLUDED = (
+    ":(glob)openspec/changes/*/feedback/**",
+    "openspec/changes/archive",
+    "openspec/specs",
+    "openspec/backlog.md",
+)
+
+
+def verified_fingerprint(directory: Path) -> str:
+    """16-hex SHA-256 of the verified step artifacts (D-003, design §2).
+
+    For each present file in a fixed order: ``name\\0content\\0`` with CRLF
+    normalised and the frontmatter ``updated:`` line removed, so only a real
+    content change moves the value.
+    """
+    digest = hashlib.sha256()
+    for name in FINGERPRINTED:
+        path = directory / name
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if text.startswith("---\n"):
+            end = text.find("\n---", 4)
+            if end != -1:
+                head = UPDATED_LINE_RE.sub("", text[: end + 1])
+                text = head + text[end + 1 :]
+        digest.update(name.encode() + b"\0" + text.encode("utf-8") + b"\0")
+    return digest.hexdigest()[:16]
+
+
+def verified_tree(start: Path) -> str | None:
+    """Git tree id of the working tree minus feedback/archive/specs/backlog (D-006).
+
+    A temporary index takes every tracked and untracked file (``.gitignore``
+    honoured), so a dirty tree is fingerprinted as it is. None outside a git
+    work tree.
+    """
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE")}
+
+    def git(*args: str, cwd: Path, extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, check=False,
+            env={**env, **(extra or {})},
+        )
+
+    try:
+        top = git("rev-parse", "--show-toplevel", cwd=start)
+    except OSError:
+        return None
+    if top.returncode != 0:
+        return None
+    root = Path(top.stdout.strip())
+    index_path = git("rev-parse", "--git-path", "index", cwd=root).stdout.strip()
+    with tempfile.TemporaryDirectory() as scratch:
+        temp_index = Path(scratch) / "index"
+        real_index = root / index_path if index_path else None
+        if real_index is not None and real_index.is_file():
+            # Seeding with the real index reuses its stat cache; add -A then
+            # makes the content match the working tree exactly. copy2 keeps the
+            # index mtime, which git's racy-entry check relies on: a fresh mtime
+            # would let a same-size edit in the same second pass as unchanged.
+            shutil.copy2(real_index, temp_index)
+        extra = {"GIT_INDEX_FILE": str(temp_index)}
+        steps = (
+            ("add", "-A", "--", "."),
+            ("rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", *TREE_EXCLUDED),
+            ("write-tree",),
+        )
+        completed = None
+        for step in steps:
+            completed = git(*step, cwd=root, extra=extra)
+            if completed.returncode != 0:
+                return None
+    tree = completed.stdout.strip() if completed else ""
+    return tree if TREE_ID_RE.match(tree) else None
+
+
+def malformed_stamp(result: Result, verify: Path, key: str, value: str, kind: str) -> None:
+    result.error(
+        verify,
+        f"{key} \"{value}\" is not {kind} — re-run verify-feedback.py --stamp-verify",
+        code="FB-092",
+    )
+
+
+def unstamped(result: Result, verify: Path, reason: str) -> None:
+    result.error(
+        verify,
+        f"{reason}: run verify-feedback.py --change <change> --stamp-verify in"
+        " the git work tree (x-cycle changes cannot fall back to timestamps)",
+        code="FB-094",
+    )
+
+
+def fingerprint_verdict(
+    result: Result, directory: Path, verify_fm: dict[str, str], check_tree: bool
+) -> bool:
+    """Freshness of a stamped verify: recompute the stamp, ignore ``updated``."""
+    verify = directory / "30-verify.md"
+    stamp = verify_fm.get("verified-against", "").strip().strip('"').strip("'")
+    fresh = True
+    if not FINGERPRINT_RE.match(stamp):
+        malformed_stamp(result, verify, "verified-against", stamp, "a 16-hex fingerprint")
+        return False
+    actual = verified_fingerprint(directory)
+    if actual != stamp:
+        result.error(
+            verify,
+            f"verify is stale: the verified artifacts changed (verified-against"
+            f" {stamp}, now {actual}) — re-run verify, then --stamp-verify", code="FB-093"
+        )
+        fresh = False
+    if not check_tree:
+        return fresh
+    raw_tree = verify_fm.get("verified-tree", "").strip().strip('"').strip("'")
+    if not raw_tree:
+        unstamped(result, verify, "verified-tree is missing: the verified code state is not stamped")
+        return False
+    if not TREE_ID_RE.match(raw_tree):
+        malformed_stamp(result, verify, "verified-tree", raw_tree, "a git tree id")
+        return False
+    tree = verified_tree(directory)
+    if tree is None:
+        unstamped(result, verify, "verified-tree cannot be recomputed outside a git work tree")
+        return False
+    if tree != raw_tree:
+        result.error(
+            verify,
+            f"verify is stale: the code changed after the stamp (verified-tree"
+            f" {raw_tree}, now {tree}) — re-run verify, then --stamp-verify", code="FB-095"
+        )
+        fresh = False
+    return fresh
+
+
+def freshness_verdict(
+    result: Result, directory: Path, change_dir: Path | None = None
+) -> bool | None:
     """True = the completed verify is at or after every step it verified.
 
     False = stale; None = no completed verify or no usable ``updated``. The
     messages are recorded in ``result`` exactly as the gate reports them, so
-    one rule serves the gate and the metrics report.
+    one rule serves the gate and the metrics report. A ``verified-against``
+    stamp decides alone (D-001); ``verified-tree`` is checked only for an
+    active change (``change_dir``), because archives moved with their code.
     """
 
     def frontmatter(name: str) -> dict[str, str]:
@@ -804,6 +1158,19 @@ def freshness_verdict(result: Result, directory: Path) -> bool | None:
     verify_fm = frontmatter("30-verify.md")
     if verify_fm.get("status", "").strip().lower() != "complete":
         return None
+    if "verified-against" in verify_fm:
+        active = change_dir is not None and not is_archived(change_dir)
+        return fingerprint_verdict(result, directory, verify_fm, check_tree=active)
+    if change_dir is not None and not is_archived(change_dir):
+        # D-004: a change that declares x-cycle is new work and must be stamped.
+        if change_cycle(change_dir) is not None:
+            unstamped(result, verify, "the completed verify has no verified-against")
+            return False
+        result.warning(
+            verify,
+            "the completed verify has no verified-against: freshness falls back"
+            " to updated timestamps (run --stamp-verify)",
+        )
     raw_verify = verify_fm.get("updated", "").strip()
     verify_at = parse_timestamp(raw_verify)
     if verify_at is None:
@@ -847,6 +1214,59 @@ def freshness_verdict(result: Result, directory: Path) -> bool | None:
             )
             stale = True
     return not stale
+
+
+def set_frontmatter(text: str, values: dict[str, str]) -> str:
+    """Set ``key: value`` lines in the leading frontmatter, appending absent keys."""
+    if not text.startswith("---\n"):
+        raise ValueError("no frontmatter")
+    end = text.find("\n---", 4)
+    if end == -1:
+        raise ValueError("unterminated frontmatter")
+    head, body = text[4 : end + 1], text[end + 1 :]
+    for key, value in values.items():
+        pattern = re.compile(rf"^{re.escape(key)}:.*$", re.MULTILINE)
+        if pattern.search(head):
+            head = pattern.sub(lambda _m: f"{key}: {value}", head, count=1)
+        else:
+            head += f"{key}: {value}\n"
+    return "---\n" + head + body
+
+
+def stamp_verify(change_dir: Path) -> int:
+    """``--stamp-verify``: write the fingerprints into the latest 30-verify.md."""
+    iterations = iteration_dirs(change_dir / "feedback")
+    if not iterations:
+        print(f"error: {change_dir / 'feedback'}: no iteration to stamp", file=sys.stderr)
+        return 1
+    _, latest = iterations[-1]
+    verify = latest / "30-verify.md"
+    if not verify.is_file():
+        print(f"error: {verify}: create the verify artifact before stamping it", file=sys.stderr)
+        return 1
+    values = {
+        "verified-against": verified_fingerprint(latest),
+        "updated": utc_now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    tree = verified_tree(change_dir)
+    if tree is not None:
+        values["verified-tree"] = tree
+    text = verify.read_text(encoding="utf-8")
+    try:
+        text = set_frontmatter(text, values)
+    except ValueError as error:
+        print(f"error: {verify}: {error}", file=sys.stderr)
+        return 1
+    verify.write_text(text, encoding="utf-8")
+    for key, value in values.items():
+        print(f"{verify}: {key}: {value}")
+    if tree is None:
+        print(
+            f"error: {verify}: not a git work tree — verified-tree was not written"
+            " and the verify gate will fail (FB-094)", file=sys.stderr,
+        )
+        return 1
+    return 0
 
 
 def reconfirmation_time(directory: Path, verify_fm: dict[str, str]) -> datetime | None:
@@ -934,7 +1354,7 @@ def validate_freshness(
     """
     if change_dir is None or is_archived(change_dir):
         return
-    freshness_verdict(result, directory)
+    freshness_verdict(result, directory, change_dir)
 
 
 def validate_coverage(
@@ -1959,8 +2379,11 @@ def validate_feedback(
                 extract_criteria_entries(frame),
                 trace_rows,
             )
+            validate_trace_declarations(result, frame, verify, trace_rows)
             if change_dir is not None:
                 validate_scenarios(result, verify, trace_rows, change_dir)
+        if frame.is_file() and status_by_id.get(first_step) == "complete":
+            validate_criteria_declarations(result, frame, feedback, change_dir)
 
     for iteration, statuses in statuses_by_iteration.items():
         seen_incomplete = False
@@ -2087,7 +2510,7 @@ def validate_scenarios(
         return
     for row in trace_rows:
         reference = row.get("Spec scenario", "").strip()
-        if not reference:
+        if not reference or NONE_CELL_RE.fullmatch(reference):
             continue
         normalized = normalize(reference)
         if normalized not in scenarios:
@@ -2484,7 +2907,20 @@ def main() -> int:
             "archive is equivalent to --final"
         ),
     )
+    parser.add_argument(
+        "--stamp-verify",
+        action="store_true",
+        help=(
+            "with --change, write verified-against, verified-tree and updated"
+            " into the latest 30-verify.md (do not edit those fields by hand)"
+        ),
+    )
     args = parser.parse_args()
+
+    if args.stamp_verify:
+        if not args.change or args.gate or args.final:
+            parser.error("--stamp-verify requires --change and no --gate/--final")
+        return stamp_verify(Path(args.root) / "openspec" / "changes" / args.change)
 
     if args.gate == "archive":
         args.final = True

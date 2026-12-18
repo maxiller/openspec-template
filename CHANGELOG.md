@@ -5,6 +5,22 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.12.0] - 2026-12-19
+
+### Added
+
+- **Verify fingerprint.** `verify-feedback.py --stamp-verify` writes
+  `verified-against` (artifact hash) and `verified-tree` (working-tree id) into
+  `30-verify.md`; a verify is stale when either no longer matches (FB-092..FB-095),
+  not by timestamps. `x-cycle` changes require a stamped verify.
+- **Honest scenario-less traces.** An acceptance criterion with no spec scenario
+  declares `— scenario: none (<kind>: <reason>)`, backed by an accepted ledger
+  decision naming it; a change with a spec delta keeps at least one scenario
+  criterion (FB-096..FB-099).
+- **`x-sensitive-exclude`** in `openspec/config.yaml` (empty by default): globs of
+  data files that do not force a `full` cycle. Code, extensionless, executable files
+  and symlinks always stay sensitive.
+
 ## [0.11.0] - 2026-12-18
 
 ### Added
