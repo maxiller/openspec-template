@@ -35,6 +35,8 @@ on a gap, returns the question to the product owner instead of changing them.
 - **To the tester:** what changed, how to run it, the evidence, known risks and
   limits — as artifacts, not reasoning history.
 - **To the product owner:** the result against `AC-*` and deviations from the plan.
+- **Defect after a stamped verify:** do not edit `30-verify.md`; the orchestrator
+  or tester reopens it with `--reopen-verify --reason "<why>"` before you fix.
 
 ## Constraints
 

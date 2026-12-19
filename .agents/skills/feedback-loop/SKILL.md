@@ -85,7 +85,7 @@ bit: such a path still requires `full`.
   one context; sections Problem, Acceptance Criteria, Approach, Test Plan, Handoff
   to Build, Step Gate) replaces `00-frame.md` + `10-plan.md`; `design.md` is not
   required. Then `20-build.md` and an independent `30-verify.md` as in full, and
-  a short `40-learn.md` with only Acceptance, Input for Next Cycle, Step Gate.
+  `40-learn.md` (Acceptance, Input for Next Cycle, Step Gate) as in full.
   `--gate frame`, `--gate plan` and `--gate brief` all check the brief.
 - `full`: the five steps below.
 
@@ -110,7 +110,7 @@ feedback/
     ├── 10-plan.md       plan, decomposition, technical decisions, risks
     ├── 20-build.md      what was done, deviations, evidence, risks
     ├── 30-verify.md     checks, defects, residual risks, recommendation
-    └── 40-learn.md      result against metrics, conclusions, input for the next cycle
+    └── 40-learn.md      acceptance and carry-forward, written in the archive commit
 ```
 
 A repeat cycle is `iter-02/`, `iter-03/`, and so on. Templates live in `templates/`
@@ -128,9 +128,12 @@ next to this file.
    (per-task evidence and commit). Older artifacts with their own tables still
    validate: a table that is present is checked, and an explicit "none" row in
    the descriptive column (`Task`/`Decision`/`Risk`) needs no ID.
-4. **The next step must account for the previous one.** In the "Inputs Consumed"
-   section, list the IDs from `ledger.md` and from the previous artifact and state
-   how each is addressed: done, carried over, closed, superseded.
+4. **The next step must account for the previous one.** Only the frame (or brief)
+   has an "Inputs Consumed" section: the open IDs from the previous learn and
+   `BL-###`, each with how it is addressed; a later iteration's frame must cite
+   at least one (FB-069). Later steps name what they touched on the
+   `Changed IDs:` line; a ledger ID need not be echoed in a step. A cited ID
+   must exist in the ledger (FB-074, FB-076) or the backlog (FB-077).
 5. **Nothing is deleted.** A decision is marked `superseded`, a risk `closed` or
    `accepted`, a task `done`, `deferred`, `cancelled`, or `accepted` (with a
    `D-###`/`R-###` link in its row).
@@ -138,8 +141,11 @@ next to this file.
    The exception is an explicit waiver of the gate, recorded as a `D-###` decision.
 7. **Open items are not lost.** Every open item from the previous step is either
    addressed, carried over with a reason, or escalated to the owner.
-8. **Learn closes the cycle.** Its "Input for Next Cycle" section becomes the input
-   of the new frame.
+8. **Learn closes the cycle, in the archive commit.** The product owner writes
+   `40-learn.md` (Acceptance, Input for Next Cycle, Step Gate) and archives in
+   the same commit; `--gate archive` refuses without a complete learn that
+   accepts every AC (FB-100). Its "Input for Next Cycle" (carry-forward)
+   becomes the input of the new frame.
 9. **Verification is independent.** The Build author cannot be the verifier.
    `20-build.md` is filled with `author`, and `30-verify.md` with `verifier` and
    `independent: true`, with the independence checkbox ticked and a description of
@@ -171,7 +177,8 @@ next to this file.
 15. **Every step in a separate context.** Delegate the step to a subagent with the
     step's role: frame/learn — `product-owner`, plan/build — `developer`, verify —
     an independent `tester`. Do not do discovery, implementation, and verification
-    in one context.
+    in one context. A full cycle needs at most five contexts: frame, plan, build,
+    verify, and learn + archive (plan and build may share one developer context).
 16. **The verification is not older than what it verified.** The tester ends
     Verify with `verify-feedback.py --change <c> --stamp-verify`, which writes two
     fingerprints into `30-verify.md` (do not edit them by hand):
@@ -207,7 +214,7 @@ next to this file.
 | Plan | `developer` | frame, specs, design | `10-plan.md` + `tasks.md` | Tasks with DoD, decisions with rationale, risks with mitigation |
 | Build | `developer` | plan, tasks | `20-build.md` | Tasks closed or deferred, quality gates passed, evidence and commits present |
 | Verify | `tester` | build, specs, acceptance criteria | `30-verify.md` | Criteria traced to checks, verification independent, no blockers |
-| Learn | `product-owner` + everyone | all artifacts and metrics | `40-learn.md` | Result reconciled with metrics, input for the next cycle present |
+| Learn | `product-owner`, in the archive commit | all artifacts and metrics | `40-learn.md` | Every AC accepted, open items carried |
 
 ### Gates
 
@@ -263,7 +270,11 @@ Build history.
 Finish the verification with `python3 scripts/verify-feedback.py --change <c>
 --stamp-verify`: it fingerprints the frame/plan/brief/build you verified and the
 code tree, and sets `updated`. Any later change to those artifacts or to code
-stales the verify (FB-093/FB-095); re-verify and re-stamp. Unstamped verifies fall
+stales the verify (FB-093/FB-095); re-verify and re-stamp. To fix a defect after
+a stamped verify, reopen it first (orchestrator or tester, never a hand edit):
+`python3 scripts/verify-feedback.py --change <c> --reopen-verify --reason "<why>"`
+sets `status: in_progress`, drops the stamp, and records an accepted `D-###` and
+a step-log row; without `--reason` it refuses and writes nothing. Unstamped verifies fall
 back to comparing `updated` timestamps only in changes without `x-cycle`.
 
 **At most two verify passes per iteration.** Record the pass number in the
@@ -287,10 +298,10 @@ blocker.
 
 ### Learn
 
-Reconcile the actual result with the frame metrics. Record what worked, what did
-not, and which decisions to keep or revert. Formulate the input for the next cycle:
-new tasks, risks, hypotheses. Update the proposal/backlog or archive the change if
-the goal is met.
+The product owner writes `40-learn.md` in the archive commit, not in a context of
+its own: "Acceptance" lists every `AC-n: accepted`; "Input for Next Cycle"
+carries every open ID (or `BL-###`) forward. Then
+`sh scripts/archive-change.sh <change>`, which refuses without it (FB-100).
 
 Items carried out of a change that is about to be archived go to the project
 backlog `openspec/backlog.md` (template `templates/backlog.md`): one row
@@ -344,7 +355,9 @@ present in the backlog (an absent file means no ids).
    ```sh
    cp .agents/skills/feedback-loop/templates/00-frame.md openspec/changes/<change>/feedback/iter-01/00-frame.md
    ```
-4. Read the inputs and `ledger.md`. Fill in the "Inputs Consumed" section with IDs.
+4. Read the inputs and `ledger.md`. In the frame (or brief) fill "Inputs
+   Consumed" with the open IDs; later steps have no such section. Learn is
+   written by the product owner together with the archive (invariant 8).
 5. Add or change tasks, decisions, and risks in `ledger.md` (and its step log);
    name them on the artifact's `Changed IDs:` line.
 6. Set `status: complete` only after passing the gate.
@@ -354,10 +367,8 @@ present in the backlog (an absent file means no ids).
    proposal, design, tasks, specs), code lines (added + deleted in the cited
    commits, outside the change directory), their ratio, and the verify passes;
    an unknown input is `n/a`.
-9. Before archiving, run:
-   ```sh
-   python3 scripts/verify-feedback.py --change <change> --final
-   ```
+9. Archive with `sh scripts/archive-change.sh <change>`: it runs
+   `--gate archive` (`--final` plus FB-100) before `openspec archive`.
 
 ## Handoff digest
 
@@ -447,13 +458,12 @@ table and the codes in `scripts/verify-feedback.py` identical.
 | FB-066 | `feedback/` exists |
 | FB-067 | `feedback/` has an `iter-NN` iteration |
 | FB-068 | a mandatory step artifact exists (first step always; all at final) |
-| FB-069 | a completed non-first step cites an ID in "Inputs Consumed" |
+| FB-069 | a completed frame of a later iteration cites an ID in "Inputs Consumed" |
 | FB-070 | the verifier is not the Build author without a separate context |
 | FB-071 | the verifier is not the Plan/brief author without a separate context |
 | FB-072 | a step is not complete before the previous one |
 | FB-073 | at final every step is complete |
 | FB-074 | every step ID is in the ledger |
-| FB-075 | every ledger ID appears in a step (table or `Changed IDs:` line) |
 | FB-076 | an "Inputs Consumed" T/D/R ID is in the ledger |
 | FB-077 | an "Inputs Consumed" `BL-###` is in `openspec/backlog.md` |
 | FB-078 | a traced spec scenario exists in the change's `specs/` |
@@ -478,6 +488,7 @@ table and the codes in `scripts/verify-feedback.py` identical.
 | FB-097 | a verify `Spec scenario` cell matches the criterion's declaration |
 | FB-098 | a change with a spec delta has at least one criterion naming a scenario |
 | FB-099 | a scenario opt-out is `scenario: none (<kind>: <reason>)`, kind `doc`, `repo` or `process` |
+| FB-100 | `--gate archive`: the last `40-learn.md` exists, is complete, and lists every AC `accepted` |
 
 ## Quality rules
 

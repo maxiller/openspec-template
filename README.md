@@ -241,12 +241,12 @@ step, where each step's artifact is the input for the next one:
 | Plan | developer | `10-plan.md` | tasks with a definition of done, decisions, risks, test plan |
 | Build | developer | `20-build.md` | what was done, deviations, evidence, new risks |
 | Verify | tester | `30-verify.md` | criteria traceability, defects, residual risks |
-| Learn | product owner | `40-learn.md` | outcome against the metrics, conclusions, input for the next cycle |
+| Learn | product owner, in the archive commit | `40-learn.md` | every criterion accepted, open items carried forward |
 
 A change sizes its cycle with `x-cycle: trivial | lite | full` in its
 `.openspec.yaml` (absent = `full`). `lite` — only `## ADDED` requirements in an
 existing capability, no sensitive path touched — replaces frame + plan with one
-`10-brief.md` and shortens learn; Build and an independent Verify stay. The
+`10-brief.md`; Build and an independent Verify stay. The
 validator computes the minimum mode from the spec delta and from the files of the
 cited commits (`x-sensitive-paths` in `openspec/config.yaml`) and refuses a lower
 declaration. `x-sensitive-exclude:` globs (empty by default) drop data files from that signal; a file with a code or config
@@ -274,8 +274,8 @@ evidence and name the IDs they changed on a `Changed IDs:` line (each template i
 at most 40 lines). Every validator error starts with a rule code such as
 `[FB-012]`; the "Enforced rules" table in `SKILL.md` states each rule.
 
-The next step must account for the previous step's open items by ID. Statuses
-change, rows are never deleted. Verify is performed by an independent agent,
+The frame lists the open items it takes over by ID in "Inputs Consumed"; later
+steps only name the IDs they changed. Statuses change, rows are never deleted. Verify is performed by an independent agent,
 session, or person; the author of Build cannot be the verifier. Delegate every
 step to a subagent holding that step's role (a separate context), and Verify to a
 different agent than Plan/Build.
@@ -287,9 +287,11 @@ Items carried out of an archived change live in the project backlog
 
 Acceptance criteria are numbered `AC-1`, `AC-2`, … in frame; the traceability in
 Verify references the IDs, so the wording can be refined without false failures.
-Acceptance is recorded at Learn: `AC-n: accepted` lines in the "Acceptance"
-section of `40-learn.md`, so the frame is not edited after verify (ticked frame
-checkboxes from older cycles are still accepted).
+Acceptance is recorded at Learn, which the product owner writes in the archive
+commit: `AC-n: accepted` lines in the "Acceptance" section of `40-learn.md`, so
+the frame is not edited after verify (ticked frame checkboxes from older cycles
+are still accepted). `sh scripts/archive-change.sh` refuses without a complete
+learn that accepts every criterion (FB-100).
 
 For `trivial` changes (documentation, typos with no behavior change) create
 `feedback/waiver.md` with the reason, the owner, the date,
@@ -337,7 +339,9 @@ Two mechanisms are taken from the practice of a real project (see CHANGELOG 0.4.
    to frame/plan (not build) after verify can be covered by a scoped
    re-confirmation: `reconfirmed: <time>` in `30-verify.md` plus a
    `## Re-confirmation` section naming every `AC-n`. Ledger and learn edits
-   never stale verify. Verify is bounded to two passes per iteration (`pass: N`
+   never stale verify. To fix a defect after a stamp, reopen the verify with
+   `verify-feedback.py --change <c> --reopen-verify --reason "<why>"` (it sets
+   `in_progress`, drops the stamp and records a ledger decision). Verify is bounded to two passes per iteration (`pass: N`
    in its frontmatter): a third needs a `## Residue` of accepted or carried IDs.
 2. **Stages.** A change can declare verification stages in `.openspec.yaml`:
 

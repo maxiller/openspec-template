@@ -66,7 +66,6 @@ STEP_SPECS = [
         "file": "10-plan.md",
         "role": "developer",
         "sections": [
-            "Inputs Consumed",
             "Test Plan",
             "Step Gate",
         ],
@@ -76,7 +75,6 @@ STEP_SPECS = [
         "file": "20-build.md",
         "role": "developer",
         "sections": [
-            "Inputs Consumed",
             "Tasks",
             "Evidence",
             "Step Gate",
@@ -88,7 +86,6 @@ STEP_SPECS = [
         "role": "tester",
         "sections": [
             "Verify Independence",
-            "Inputs Consumed",
             "Criteria Traceability",
             "Evidence",
             "Step Gate",
@@ -98,8 +95,11 @@ STEP_SPECS = [
         "id": "learn",
         "file": "40-learn.md",
         "role": "product-owner",
+        # cheaper-process-bookkeeping D-005: learn is written in the archive
+        # commit and is as short as the lite one; archived legacy learn files
+        # without "## Acceptance" still validate (see validate_step).
         "sections": [
-            "Inputs Consumed",
+            "Acceptance",
             "Input for Next Cycle",
             "Step Gate",
         ],
@@ -136,6 +136,7 @@ DEFAULT_SENSITIVE_PATHS = (
     ".github/",
     ".agents/",
     "openspec/config.yaml",
+    "openspec/dev-config.yaml",
     "Makefile",
 )
 
@@ -1269,6 +1270,90 @@ def stamp_verify(change_dir: Path) -> int:
     return 0
 
 
+STAMP_KEYS = ("verified-against", "verified-tree")
+
+
+def append_table_row(text: str, heading: str, row: str) -> str:
+    """Append ``row`` after the last table line of the ``## heading`` section."""
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip() == f"## {heading}"), None)
+    if start is None:
+        raise ValueError(f"no \"## {heading}\" section")
+    last = None
+    for index in range(start + 1, len(lines)):
+        if lines[index].startswith("## "):
+            break
+        if lines[index].lstrip().startswith("|"):
+            last = index
+    if last is None:
+        raise ValueError(f"\"## {heading}\" has no table")
+    lines.insert(last + 1, row)
+    return "\n".join(lines)
+
+
+def reopen_verify(change_dir: Path, reason: str) -> int:
+    """``--reopen-verify``: reopen a complete verify for defect fixes (D-007).
+
+    Sets ``status: in_progress``, drops the stamp, and records the reason as an
+    accepted ledger decision plus a step-log row; nothing is written on refusal.
+    """
+    reason = " ".join(reason.split()).replace("|", "/")
+    iterations = iteration_dirs(change_dir / "feedback") if (change_dir / "feedback").is_dir() else []
+    if not iterations:
+        print(f"error: {change_dir / 'feedback'}: no iteration to reopen", file=sys.stderr)
+        return 1
+    number, latest = iterations[-1]
+    verify = latest / "30-verify.md"
+    ledger = change_dir / "feedback" / "ledger.md"
+    if not verify.is_file():
+        print(f"error: {verify}: no verify artifact to reopen", file=sys.stderr)
+        return 1
+    text = verify.read_text(encoding="utf-8")
+    status = parse_frontmatter(text).get("status", "").strip().lower()
+    if status != "complete":
+        print(
+            f"error: {verify}: status is \"{status}\"; only a complete verify can be"
+            " reopened", file=sys.stderr,
+        )
+        return 1
+    if not ledger.is_file():
+        print(f"error: {ledger}: no ledger to record the reopening", file=sys.stderr)
+        return 1
+    now = utc_now()
+    try:
+        text = set_frontmatter(
+            text, {"status": "in_progress", "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        )
+        end = text.find("\n---", 4)
+        head = "\n".join(
+            line for line in text[4:end].split("\n")
+            if line.split(":", 1)[0].strip() not in STAMP_KEYS
+        )
+        text = "---\n" + head + text[end:]
+        ledger_text = ledger.read_text(encoding="utf-8")
+        used = [int(n) for n in re.findall(r"\bD-(\d{3,})\b", ledger_text)]
+        decision = f"D-{(max(used) + 1 if used else 1):03d}"
+        date = now.strftime("%Y-%m-%d")
+        ledger_text = append_table_row(
+            ledger_text, "Decisions",
+            f"| {decision} | {number} | Reopen verify: {reason} | Defect fixes after a"
+            f" stamped verify | Hand edit of 30-verify.md | accepted | verify | {date} | |",
+        )
+        ledger_text = append_table_row(
+            ledger_text, "Step log",
+            f"| {number} | verify | `{latest.name}/30-verify.md` | orchestrator |"
+            f" in_progress | {date} | reopened: {decision} |",
+        )
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    verify.write_text(text, encoding="utf-8")
+    ledger.write_text(ledger_text, encoding="utf-8")
+    print(f"{verify}: status: in_progress, stamp dropped")
+    print(f"{ledger}: {decision} accepted — Reopen verify: {reason}")
+    return 0
+
+
 def reconfirmation_time(directory: Path, verify_fm: dict[str, str]) -> datetime | None:
     """``reconfirmed:`` of 30-verify.md when its re-confirmation is complete.
 
@@ -1820,6 +1905,8 @@ def validate_step(
             )
 
     for section in spec["sections"]:
+        if spec["id"] == "learn" and section == "Acceptance" and is_archived(path):
+            continue
         if section not in sections:
             result.error(path, f"missing mandatory section \"{section}\"", code="FB-034")
 
@@ -2239,7 +2326,7 @@ def validate_feedback(
         result.warning(feedback, "change marked waiver: steps not checked")
         return
 
-    ledger_ids, _, ledger_statuses, ledger_steps = validate_ledger(
+    ledger_ids, _, ledger_statuses, _ = validate_ledger(
         result, feedback / "ledger.md", final
     )
     iterations = iteration_dirs(feedback)
@@ -2300,16 +2387,19 @@ def validate_feedback(
                     for item in BL_ID_RE.findall(row.get("ID", "")):
                         backlog_inputs.setdefault(item, path)
                         step_input_ids.append(item)
+            # cheaper-process-bookkeeping D-006: only a frame that opens a
+            # later iteration must account for the previous open items.
             if (
-                spec["id"] != first_step
+                spec["id"] == first_step
+                and iteration != iterations[0][0]
                 and "Inputs Consumed" in spec["sections"]
                 and status == "complete"
                 and not step_input_ids
             ):
                 result.error(
                     path,
-                    "\"Inputs Consumed\" does not reference any ID: the next step"
-                    " must account for the previous open items", code="FB-069"
+                    "\"Inputs Consumed\" does not reference any ID: the next"
+                    " iteration must account for the previous open items", code="FB-069"
                 )
             if (
                 change_dir is not None
@@ -2402,32 +2492,10 @@ def validate_feedback(
                 if status != "complete":
                     result.error(path, f"in the final check step {step} is not complete", code="FB-073")
 
-    # Best known state of each step artifact across iterations: an ID is checked
-    # against a step only once that step has a complete artifact.
-    artifact_state: dict[str, str] = {}
-    for statuses in statuses_by_iteration.values():
-        for step, status, _ in statuses:
-            if status == "complete":
-                artifact_state[step] = "complete"
-            elif status != "missing" and artifact_state.get(step) != "complete":
-                artifact_state[step] = "incomplete"
-
-    missing_in_ledger = sorted(all_step_ids - ledger_ids)
-    missing_in_steps = sorted(ledger_ids - all_step_ids)
-    for item in missing_in_ledger:
+    # cheaper-process-bookkeeping D-006: a ledger ID absent from the steps is
+    # no longer an error (FB-075 retired); the open-item check covers it.
+    for item in sorted(all_step_ids - ledger_ids):
         result.error(feedback / "ledger.md", f"ID {item} exists in steps but is absent from ledger", code="FB-074")
-    for item in missing_in_steps:
-        step = ledger_steps.get(item, "")
-        if gate_step is not None and step in (*STEP_GATES, "brief") and artifact_state.get(step) != "complete":
-            # At a step gate, a plan may name future work. The ID is checked
-            # once the step that owns it produces a complete artifact.
-            result.warning(
-                feedback / "ledger.md",
-                f"ID {item} names step \"{step}\", which has no complete artifact"
-                " yet — the ID will be checked once that step exists",
-            )
-        else:
-            result.error(feedback / "ledger.md", f"ID {item} exists in ledger but is absent from steps", code="FB-075")
     for item in sorted(input_ids - ledger_ids):
         result.error(
             feedback / "ledger.md",
@@ -2809,6 +2877,48 @@ def validate_gate_apply(
         )
 
 
+def validate_archive_learn(result: Result, feedback: Path) -> None:
+    """--gate archive: the last iteration's learn exists, is complete, accepts every AC.
+
+    cheaper-process-bookkeeping D-005: Learn is written by the product owner in
+    the archive commit, so archiving without it must name the missing learn.
+    """
+    if (feedback / "waiver.md").is_file():
+        return
+    iterations = iteration_dirs(feedback) if feedback.is_dir() else []
+    if not iterations:
+        return
+    learn = iterations[-1][1] / "40-learn.md"
+    problem = ""
+    if not learn.is_file():
+        problem = "40-learn.md is missing"
+    else:
+        status = parse_frontmatter(learn.read_text(encoding="utf-8")).get("status", "").strip().lower()
+        if status != "complete":
+            problem = f"40-learn.md has status \"{status}\", not complete"
+    if not problem:
+        criteria: set[str] = set()
+        accepted: set[str] = set()
+        for _, directory in iterations:
+            for name in ("00-frame.md", "10-brief.md"):
+                if (directory / name).is_file():
+                    criteria.update(ac for ac, _ in extract_criteria_entries(directory / name) if ac)
+            accepted |= learn_accepted_criteria(directory / "40-learn.md")
+        missing = sorted(criteria - accepted, key=lambda ac: int(ac.split("-")[1]))
+        if missing:
+            problem = (
+                f"{', '.join(missing)} not listed as `AC-n: accepted` in"
+                " 40-learn.md \"## Acceptance\""
+            )
+    if problem:
+        result.error(
+            learn,
+            f"archive needs the learn step: {problem} — the product owner writes"
+            " it (Acceptance, Input for Next Cycle, Step Gate) in the archive commit",
+            code="FB-100",
+        )
+
+
 def validate_gate_step(
     result: Result,
     feedback: Path,
@@ -2915,7 +3025,25 @@ def main() -> int:
             " into the latest 30-verify.md (do not edit those fields by hand)"
         ),
     )
+    parser.add_argument(
+        "--reopen-verify",
+        action="store_true",
+        help=(
+            "with --change and --reason, reopen a complete 30-verify.md for defect"
+            " fixes: status in_progress, stamp dropped, reason recorded in the ledger"
+        ),
+    )
+    parser.add_argument("--reason", help="why --reopen-verify reopens the verify")
     args = parser.parse_args()
+
+    if args.reopen_verify:
+        if not args.change or args.gate or args.final or args.stamp_verify:
+            parser.error("--reopen-verify requires --change and no --gate/--final/--stamp-verify")
+        if not args.reason or not args.reason.strip():
+            parser.error("--reopen-verify requires --reason <text>")
+        return reopen_verify(Path(args.root) / "openspec" / "changes" / args.change, args.reason)
+    if args.reason:
+        parser.error("--reason is only used with --reopen-verify")
 
     if args.stamp_verify:
         if not args.change or args.gate or args.final:
@@ -2963,6 +3091,8 @@ def main() -> int:
     for feedback, change_dir in targets:
         print(f"Checking {feedback}")
         validate_feedback(result, feedback, args.final, change_dir, lenient=lenient)
+        if args.gate == "archive":
+            validate_archive_learn(result, feedback)
 
     return emit(
         result,

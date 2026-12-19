@@ -5,6 +5,25 @@
 All notable changes to the template. The format is [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/lang/ru/). The current version is in `VERSION`.
 
+## [0.13.0] - 2026-12-19
+
+### Changed
+
+- **Learn is done with the archive.** `40-learn.md` shrinks to Acceptance,
+  Input for Next Cycle and Step Gate and is written in the archive commit;
+  `--gate archive` (and so `archive-change.sh`) refuses a missing, unfinished or
+  partial learn (FB-100). A full cycle needs at most five agent contexts.
+- **Less ID bookkeeping.** A ledger ID no longer has to be echoed by every step
+  (FB-075 removed); "Inputs Consumed" is required only in the frame. Unknown cited
+  IDs still fail. Step templates are about 20% shorter.
+- `openspec/dev-config.yaml` is a sensitive path.
+
+### Added
+
+- **`verify-feedback.py --reopen-verify --change <c> --reason <text>`** reopens a
+  stamped verify for defect fixes and records an accepted ledger decision, instead
+  of hand-editing the tester's `30-verify.md`.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

@@ -10,19 +10,7 @@ updated:
 
 # Learn: <change>
 
-## Inputs Consumed
-
-Full cycle only; a lite learn keeps the last three sections.
-
-| ID | What | How addressed |
-| --- | --- | --- |
-| T-010 |  |  |
-
-## Result vs metrics
-
-| Metric | Target | Actual | Conclusion |
-| --- | --- | --- | --- |
-|  |  |  |  |
+Written by the product owner in the archive commit.
 
 ## Acceptance
 
@@ -34,4 +22,4 @@ Carried (open IDs; `BL-###` for the project backlog): . Changed IDs: D-020.
 
 ## Step Gate
 
-- [ ] Result checked against the metrics; keep/revert decided; next input formed.
+- [ ] Every AC accepted; open items carried; next input formed.

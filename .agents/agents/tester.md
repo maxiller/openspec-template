@@ -28,6 +28,9 @@ the test plan, the verification evidence, and the defect report.
 
 - **To the developer:** reproducible defects with priority and evidence.
 - **To the product owner:** acceptance status, residual risks, recommendation.
+- **Defect after a stamped verify:** never hand-edit `30-verify.md`; reopen it with
+  `python3 scripts/verify-feedback.py --change <c> --reopen-verify --reason "<why>"`,
+  fix, then verify and stamp again.
 
 ## Constraints
 

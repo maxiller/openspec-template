@@ -32,8 +32,9 @@ write them.
 
 - **To the developer:** proposal, `AC-*`, constraints, priority, risks.
 - **To the tester:** `AC-*`, risk areas, what counts as a regression.
-- **At Learn:** reconcile the result with the frame metrics; decide release,
-  another iteration, or dropping the hypothesis.
+- **At Learn (in the archive commit):** write `40-learn.md` — every `AC-n:
+  accepted`, open items carried in "Input for Next Cycle" — then
+  `sh scripts/archive-change.sh <change>`; it refuses without the learn (FB-100).
 
 ## Constraints
 

@@ -26,7 +26,7 @@ or `trivial` with `feedback/waiver.md`. Details: SKILL.md (invariant 11 and
 | Plan | `developer` | `design.md`, `tasks.md`, `10-plan.md` | `--gate plan` |
 | Build | `developer` | code, commits, `20-build.md` | `--gate apply` before, `--gate build` after |
 | Verify | `tester` — **not** the Plan/Build agent | `30-verify.md` | `--stamp-verify`, then `--gate verify` |
-| Learn | `product-owner` | `40-learn.md` | `--gate learn` |
+| Learn | `product-owner`, with archive | `40-learn.md` in the archive commit | `--gate learn`, FB-100 in `--gate archive` |
 
 Gate command: `python3 scripts/verify-feedback.py --change <change> --gate <step>`.
 A step that has not passed its gate is not complete. Archive only with

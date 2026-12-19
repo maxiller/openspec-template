@@ -10,15 +10,7 @@ updated:
 
 # Build: <change>
 
-## Inputs Consumed
-
-| ID | What | How addressed |
-| --- | --- | --- |
-| T-002 |  |  |
-
 ## Tasks
-
-Every `done` row: the command with its saved result, and a commit (SHA or PR).
 
 | ID | Task | Owner | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- |
@@ -26,7 +18,7 @@ Every `done` row: the command with its saved result, and a commit (SHA or PR).
 
 ## Evidence
 
-- Tests, lint, other gates: command and result. Deviations from the plan.
+- Commands and results; deviations from the plan.
 
 ## Handoff to Verify
 
@@ -34,5 +26,4 @@ Changed IDs: D-003, R-003. Verify first: . Known limits: . How to run: .
 
 ## Step Gate
 
-- [ ] Every task is closed or deferred with a reason, with evidence and a commit.
-- [ ] New decisions and risks are in `ledger.md`; quality gates pass.
+- [ ] Every task closed or deferred with evidence and a commit; gates pass.

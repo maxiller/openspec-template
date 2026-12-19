@@ -16,12 +16,6 @@ updated:
 - [ ] The verifier did not participate in this Build of the change.
 - How is independence ensured: separate session / agent / human.
 
-## Inputs Consumed
-
-| ID | What | How addressed |
-| --- | --- | --- |
-| T-002 |  |  |
-
 ## Criteria Traceability
 
 Scenarios: `openspec/changes/<change>/specs/` (after archiving, `openspec/specs/`); opt-out AC: `none (<kind>)`.
@@ -33,8 +27,9 @@ not validated.
 | AC-1 |  |  |  |  |
 
 ## Evidence
-Commands and results; residual risks; release recommendation. Changed IDs: D-010.
+
+Commands and results; residual risks. Changed IDs: D-010.
 
 ## Step Gate
 
-- [ ] Every AC traced; blockers closed; risks owned; independent; stamped last by `--stamp-verify`.
+- [ ] Every AC traced; blockers closed; independent; stamped last by `--stamp-verify`.
